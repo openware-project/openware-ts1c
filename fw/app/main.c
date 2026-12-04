@@ -112,8 +112,9 @@ static void power_hold_poll(uint32_t now_ms)
 
 /*
  * The main loop step running now, its name kept in NOINIT, so that the start after a watchdog reset logs the step that
- * was running when the watchdog fired and :SYST:INFO? reports it as STEP (the iron's start logs about 1.4 KB, which
- * overwrites that line in the 1 KB ring within seconds); a hang in an interrupt handler shows as the step it interrupted.
+ * was running when the watchdog fired and :SYST:INFO? reports it as STEP (the start's own lines overwrite that line in
+ * the 1 KB ring: on both boards it was gone 10 s after the reset); a hang in an interrupt handler shows as the step it
+ * interrupted.
  */
 static void step(const char *name)
 {
