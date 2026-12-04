@@ -30,6 +30,9 @@
 #define FLAS_END            APP_BASE
 #endif
 
+#if !defined(TS1C_LOADER)
+const char *cmd_sys_watchdog_step;
+#endif
 static struct scpi *reset_by;           /* the session whose :SYST:RES waits for its replies to be sent */
 static bool reset_loader;
 
@@ -63,6 +66,12 @@ void cmd_sys_info(struct scpi *s)
         break;
     case RST_FLAG_WTR:
         scpi_put(o, "watchdog");
+#if !defined(TS1C_LOADER)
+        if (cmd_sys_watchdog_step != NULL) {
+            scpi_put(o, ",STEP=");
+            scpi_put(o, cmd_sys_watchdog_step);
+        }
+#endif
         break;
     case RST_FLAG_MR:
         scpi_put(o, "pin");

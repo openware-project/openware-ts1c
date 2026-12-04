@@ -37,9 +37,13 @@ void cmd_sys_idn(struct scpi *s);
 
 /*
  * :SYST:INFO?: MODE=APP or LOADER,IMAGE_ID=<the id word of the application in flash, APP_IMAGE_ID_ADDR>,
- * RESET=software|power|watchdog|pin|wake (the last reset's flag).
+ * RESET=software|power|watchdog|pin|wake (the last reset's flag); the application adds STEP=<the main loop step> after
+ * watchdog (cmd_sys_watchdog_step).
  */
 void cmd_sys_info(struct scpi *s);
+
+/* The application's main loop step that a watchdog reset stopped, set by main.c at the start; NULL after other resets. */
+extern const char *cmd_sys_watchdog_step;
 
 /* :SYST:RES [LOAD]: a reset once the line's replies are out (cmd_sys_poll()); LOAD stays in the loader. */
 void cmd_sys_reset(struct scpi *s);

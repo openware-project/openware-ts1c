@@ -145,8 +145,11 @@ def fields(reply):
 
 
 def describe(info):
-    """:SYST:INFO? in words: app or loader, the image id of the application in flash, the last reset."""
+    """:SYST:INFO? in words: app or loader, the image id of the application in flash, the last reset and, after a
+    watchdog reset of the application, the main loop step it stopped."""
     reset = RESETS.get(info["RESET"], info["RESET"])
+    if "STEP" in info:
+        reset += f", main loop in {info['STEP']}"
     if info["MODE"] == "LOADER":
         return f"loader, image id {info['IMAGE_ID']} in flash, last reset: {reset}"
     return f"app, image id {info['IMAGE_ID']}, last reset: {reset}"

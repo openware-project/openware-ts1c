@@ -153,7 +153,8 @@ Both boards, the application and the loader, `fw/common/cmd_sys.c`:
 - `*IDN?`: `OpenWare,TS1C-STATION` or `TS1C-IRON` (the loader: `TS1C-STATION-LOADER`, `TS1C-IRON-LOADER`), `,<the MAC,
   12 hex digits>,<the version string of the image>`; `:SYST:ERR?`.
 - `:SYST:INFO?`: `MODE=APP` or `LOADER`, `,IMAGE_ID=<n>` (the id word of the application in flash, at 0x601C),
-  `,RESET=software|power|watchdog|pin|wake` (the flag of the last reset).
+  `,RESET=software|power|watchdog|pin|wake` (the flag of the last reset); the application adds `,STEP=<step>` after
+  `watchdog`: the main loop step the watchdog stopped.
 - `:SYST:RES`, `:SYST:RES LOAD`: a reset into the application or the loader, once the line's replies are out.
 - `:MEM:READ? <addr>,<len>`: a block of len bytes (at most 1024, -222 above) from any address, byte by byte.
 - `:LOG?`: a block of the log ring's whole lines since the last `:LOG?` (the position is kept in NOINIT and survives
@@ -225,6 +226,8 @@ with `%s %c %d %u %x %X`, width and `0`) and, on HardFault, NMI or any exception
 saves the registers (`fw/app/fault.c`), logs a `fault:` line and resets into the loader. Before each step of its main
 loop it keeps the step's name in NOINIT (`noinit.loop_step`), and its start after a watchdog reset logs
 `app: the watchdog reset the chip, main loop in <step>` (a hang in an interrupt handler shows as the step it interrupted).
+The iron's start logs about 1.4 KB, which overwrites that line in the ring within seconds, so `:SYST:INFO?` reports the
+same step as `STEP` until the next reset; over Bluetooth too.
 
 - `make log` prints the last 1 KB of the log and exits (`tools/ts1c.py log`, `:LOG:ALL?`, which leaves the read
   position: a `log -f` running meanwhile loses no line).

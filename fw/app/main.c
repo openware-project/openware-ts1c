@@ -112,8 +112,8 @@ static void power_hold_poll(uint32_t now_ms)
 
 /*
  * The main loop step running now, its name kept in NOINIT, so that the start after a watchdog reset logs the step that
- * was running when the watchdog fired (the log ring keeps too little to show it by then); a hang in an interrupt handler
- * shows as the step it interrupted.
+ * was running when the watchdog fired and :SYST:INFO? reports it as STEP (the iron's start logs about 1.4 KB, which
+ * overwrites that line in the 1 KB ring within seconds); a hang in an interrupt handler shows as the step it interrupted.
  */
 static void step(const char *name)
 {
@@ -123,6 +123,9 @@ static void step(const char *name)
 int main(void)
 {
     board_init();                           /* first: on the iron it holds the power */
+    uint32_t last_step = noinit.loop_step;  /* the step of the run before this start */
+
+    step("start");                          /* a hang before the main loop shows as this, not as the last run's step */
     stack_paint();
     log_init();
 #if defined(BOARD_IRON)
@@ -140,10 +143,8 @@ int main(void)
     log_printf("app start: %s, image %lu, reset flag %u\n", version_string(),
                *(const volatile uint32_t *)APP_IMAGE_ID_ADDR, (unsigned)reset_flag());
     if (reset_flag() == RST_FLAG_WTR) {
-        uint32_t name = noinit.loop_step;
-
-        log_printf("app: the watchdog reset the chip, main loop in %s\n",
-                   name >= APP_BASE && name < APP_END ? (const char *)name : "an unknown step");
+        cmd_sys_watchdog_step = last_step >= APP_BASE && last_step < APP_END ? (const char *)last_step : "unknown";
+        log_printf("app: the watchdog reset the chip, main loop in %s\n", cmd_sys_watchdog_step);
     }
     step("init");
 #if defined(BOARD_IRON)
