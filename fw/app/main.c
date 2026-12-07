@@ -1,7 +1,7 @@
 /*
  * Stub application of the TS1C station or iron: on the station powers the dock while the iron sits in it
  * (dock_station.c); on the iron holds the power (PA9) and releases it after 7 s without external power on PA5 or PA12
- * and without a Bluetooth link,
+ * and without a Bluetooth control link,
  * or, with the link, once the supercapacitor reads below 2.6 V (power_hold_poll). It feeds
  * the watchdog and serves its text commands (cmd_iron.c, cmd_station.c, the shared ones fw/common/cmd_sys.c) on a USB
  * serial port (fw/common/cdc.c), so that tools/ts1c.py reads and writes memory, reads the log, feeds the controls and resets it,
@@ -9,8 +9,9 @@
  * the loader with the exception state recorded (fault.c). The image id (build
  * time) is in the vector table, see startup.S.
  *
- * Bluetooth (ble.c): the iron serves its text commands over the Nordic UART Service, the station finds the iron and
- * polls it with them; the station shows what it reads on its display (ui_station.c); the debug build (make BTLOG=1) only
+ * Bluetooth (ble.c): both boards serve their text commands over the Nordic UART Service and stream their log
+ * (ble_peripheral.c), the station also finds the iron and polls it with them; the station shows what it reads on its
+ * display (ui_station.c); the debug build (make BTLOG=1) only
  * broadcasts the log instead (ble_log.c). Everything is polled from the main loop but the BLE link layer interrupt and, on the iron in the
  * reg mode of heat.c, the TMR1 interrupt that ends each heater pulse and, on the station, the GPIO interrupt of
  * the dock's over-current signal PA9 (dock_station.c), the TMR2 interrupt that decodes the encoder at 1 kHz
@@ -84,8 +85,8 @@ static void stack_paint(void)
 
 /*
  * The iron lets go of its power hold (PA9) after POWER_OFF_MS with no external power on PA5 (USB-C) or PA12 (the
- * dock) and, while a Bluetooth link exists, the supercapacitor not read at HOLD_VBAT_MIN_MV or more by an answering
- * SC8815.
+ * dock) and, while a Bluetooth control link exists (ble_iron_linked(): a client that only reads the log does not
+ * count), the supercapacitor not read at HOLD_VBAT_MIN_MV or more by an answering SC8815.
  * Heating alone does not hold it: in use the heat is commanded over Bluetooth and ends with the link, the commands
  * over USB are for debugging. External power is the stock's criterion for the USB-C
  * input and the dock and the link is its other one (autoOff_Task 0x1ABA0), not USB suspended that long as the loader does (power_poll): a charger with no USB host suspends

@@ -1,22 +1,31 @@
 #!/usr/bin/env python3
-"""Follow the log a TS1C board broadcasts over Bluetooth (a BTLOG=1 build, fw/app/ble_log.c).
+"""Follow the log of a TS1C board over Bluetooth: the one a BTLOG=1 build broadcasts (fw/app/ble_log.c), or with
+--connect the log service of the application (fw/app/ble_peripheral.c).
 
-  btlog.py [--board {station,iron}]   the board defaults to the station; Ctrl-C stops
+  btlog.py [--board {station,iron}]                       the board defaults to the station; Ctrl-C stops
+  btlog.py --connect [--board {station,iron}] [--address A]
 
-Scans passively on hci0 through a raw HCI socket (root), with the controller's duplicate filter off, and
-prints the log text the board's advertising packets carry, in order, to stdout. Where packets were missed
+--connect (bleak) finds the board by its name, TS1C- for the iron and TS1CS- for the station (--address picks one by
+the address bleak gives: the MAC, a UUID on macOS), connects as a second client beside the station's link to its iron,
+turns the log stream's notifications on and prints what comes: the whole ring first, then the log as it is written,
+[lost N bytes] where the board's ring overwrote bytes before they went. When the link drops it prints
+[disconnected at HH:MM:SS] and connects again; the ring then comes from its start again. It sends no commands.
+
+Without --connect it scans passively on hci0 through a raw HCI socket (root), with the controller's duplicate
+filter off, and prints the log text the board's advertising packets carry, in order, to stdout. Where packets were missed
 it prints [lost N bytes], with ": ring overflow" when the board itself had to skip bytes its ring had
 overwritten. Positions jump back only when the board starts again. A packet that says the ring was kept (a reset)
 sends the ring again: the bytes already printed are dropped. One that says the ring was emptied (a power-up)
 begins a new log: [power-up] is printed and the new log is printed from its start, with [lost N bytes] for
 whatever of it was missed; when more of it was missed than the whole previous log, only [lost N bytes] shows. The packet layout is described in fw/app/ble_log.c.
 
-bleak and BlueZ are not used: this BlueZ has no advertisement monitor, and the kernel scans with the
-controller's duplicate filter on, which drops the later packets of an address. bluetoothd may still
+The broadcast is not read with bleak and BlueZ: this BlueZ has no advertisement monitor, and the kernel scans with
+the controller's duplicate filter on, which drops the later packets of an address. bluetoothd may still
 reconfigure the scan: when nothing comes from the board for SILENT_S, the scan is set up again.
 """
 
 import argparse
+import asyncio
 import codecs
 import signal
 import socket
@@ -25,6 +34,10 @@ import sys
 import time
 
 TAGS = {"station": ord("S"), "iron": ord("I")}     # TAG in fw/app/ble_log.c
+NAME_PREFIXES = {"station": "TS1CS-", "iron": "TS1C-"}  # TS1C_STATION_NAME_PREFIX, TS1C_NAME_PREFIX in fw/app/protocol.h
+LOG_STREAM_UUID = "e9d80002-e737-4626-b0b6-5270d3335568"  # LOG_UUID(LOG_STREAM) in fw/app/protocol.h
+SCAN_S = 10.0                                       # one scan for the board
+RETRY_S = 1.0                                       # after a failed connect or a drop
 TAG_SKIPPED = 0x80
 COMPANY_ID = 0xFFFF
 POS_MOD = 1 << 24
@@ -144,15 +157,67 @@ class Log:
             self.expected = (self.expected + len(fresh)) % POS_MOD
 
 
+async def follow_link(board, address):
+    """--connect: the log service of the board, connected again after every drop."""
+    try:
+        from bleak import BleakClient, BleakScanner
+        from bleak.exc import BleakError
+    except ImportError:
+        sys.exit("btlog: --connect needs bleak (pip install bleak)")
+
+    prefix = NAME_PREFIXES[board]
+    log = Log()
+
+    def wanted(device, adv):
+        name = adv.local_name or device.name or ""
+        return name.startswith(prefix) and (address is None or device.address.lower() == address.lower())
+
+    def received(_, data):
+        log.write(log.decoder.decode(bytes(data)))
+
+    looking = False
+    while True:
+        dropped = asyncio.Event()
+        where = prefix
+        try:
+            device = await BleakScanner.find_device_by_filter(wanted, timeout=SCAN_S)
+            if device is None:
+                if not looking:
+                    print(f"btlog: looking for {prefix}...{'' if address is None else ' at ' + address}",
+                          file=sys.stderr, flush=True)
+                looking = True
+                continue
+            looking = False
+            where = device.address
+            async with BleakClient(device, disconnected_callback=lambda _: dropped.set()) as client:
+                await client.start_notify(LOG_STREAM_UUID, received)
+                print(f"btlog: connected to {device.name} {device.address}", file=sys.stderr, flush=True)
+                await dropped.wait()
+            log.mark(f"disconnected at {time.strftime('%H:%M:%S')}")
+        except (BleakError, asyncio.TimeoutError, OSError) as e:
+            print(f"btlog: {where}: {e or type(e).__name__}", file=sys.stderr, flush=True)
+        log.decoder.reset()
+        await asyncio.sleep(RETRY_S)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--board", choices=sorted(TAGS), default="station", help="whose log to follow (default station)")
+    parser.add_argument("--connect", action="store_true", help="connect to the application's log service (bleak)")
+    parser.add_argument("--address", help="with --connect: the board at this address")
     args = parser.parse_args()
     tag = TAGS[args.board]
 
     # ssh closes the session with SIGHUP: leave through finally, so that the scan is switched off.
     signal.signal(signal.SIGHUP, lambda *_: sys.exit(0))
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+
+    if args.connect:
+        try:
+            asyncio.run(follow_link(args.board, args.address))
+        except KeyboardInterrupt:
+            pass
+        return
 
     sock = socket.socket(socket.AF_BLUETOOTH, socket.SOCK_RAW, socket.BTPROTO_HCI)
     sock.bind((HCI_DEV,))

@@ -1,7 +1,7 @@
 /*
  * Bluetooth of the debug build (make BTLOG=1), the same on both boards: the log ring (fw/common/log.c) goes out in
  * non-connectable advertising for a computer that listens (tools/btlog.py), where no USB data lines reach the board.
- * Broadcaster role only, no link: this file replaces ble_iron.c and ble_station.c in that build and stands in for
+ * Broadcaster role only, no link: this file replaces ble_peripheral.c and ble_station.c in that build and stands in for
  * what the rest of the application asks them: the iron is never linked (charge.c takes the dock from its contacts),
  * the station never finds the iron.
  *

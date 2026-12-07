@@ -18,6 +18,8 @@
  * one not turned down; the iron that is not the paired one gets no writes and no :PD? and is disconnected on
  * pair_station.c's request (ble_station_disconnect()).
  * After a disconnect it scans again.
+ * The station is a peripheral at the same time (ble_peripheral.c: its own commands and its log for a computer or a
+ * phone), as the SDK's CentPeri example: the library hands this role the events of the link as central only.
  */
 
 #if defined(BOARD_STATION)
@@ -181,7 +183,7 @@ static void send_line(void)
         status = GATT_WriteNoRsp(conn_handle, &req);
         if (status != SUCCESS) {
             GATT_bm_free((gattMsg_t *)&req, ATT_WRITE_CMD);
-            if (status == MSG_BUFFER_NOT_AVAIL || status == bleMemAllocError) {
+            if (status == MSG_BUFFER_NOT_AVAIL || status == bleMemAllocError || status == blePending) {
                 tmos_start_task(station_task, SEND_EVT, SEND_RETRY);
             } else {
                 log_printf("ble: write error 0x%02x\n", (unsigned)status);    /* the link is going: its end cleans up */
@@ -877,7 +879,10 @@ void ble_role_init(void)
     uint8_t pairing = GAPBOND_PAIRING_MODE_NO_PAIRING;
     uint8_t bonding = FALSE;
 
+    /* the order of the SDK's CentPeri example: the peripheral role first, the central's then shares its stack tasks */
+    GAPRole_PeripheralInit();
     GAPRole_CentralInit();
+    ble_peripheral_init();
     station_task = TMOS_ProcessEventRegister(station_process_event);
 
     GAP_SetParamValue(TGAP_DISC_SCAN, SCAN_DURATION);

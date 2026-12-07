@@ -156,7 +156,7 @@ the `brave-web-bluetooth-api` feature in brave-core (off by default on every pla
 
 ### Connecting
 
-The iron holds one link at a time, so let it go from the station first: press B three times quickly (`RELEASED` on
+The iron takes commands over one link at a time, so let it go from the station first: press B three times quickly (`RELEASED` on
 the station's screen; three presses again take it back), or switch the station off. While the station holds the iron,
 the phone does not see it. Without a link and without power from the dock or its USB-C the iron switches itself off
 after 7 s, so let it go and connect while it stands in the powered dock or is plugged into USB-C. Open the page, press Connect and pick `TS1C-XXXXXXXX` in the browser's list. While there is no link, the

@@ -22,7 +22,7 @@ Layout (flash and RAM constants are in `fw/common/ts1c.h`):
 | 0x4000-0x5FFF | loader (`fw/loader/`): vectors at 0x4000, the string at 0x4300 that makes the Miniware bootloader start it (`TS1C Pedestal APP` on the station, `TS1C Controler APP` on the iron), at most 8 KB; the application writes it (`ts1c.py flash-loader`, below) |
 | 0x6000-0xF9FF | application (`fw/app/`, the Bluetooth demo below): image id at 0x601C; the code and data of this repository, except what of the station sits after the BLE library |
 | 0xFA00-0xFBFF | left out of the image: the bench iron does not program this page (below) |
-| 0xFC00-0x3E7FF | application: the WCH BLE library (`.blelib`), then `.image_hi`: on both boards the code of the USB serial port and the command tables, on the station also the fonts', logo's and QR code's read-only data and the code of the home screens, the pairing and the buzzer |
+| 0xFC00-0x3E7FF | application: the WCH BLE library (`.blelib`), then `.image_hi`: on both boards the code of the USB serial port, the command tables and the Bluetooth peripheral (`ble_peripheral.c`), on the station also the fonts', logo's and QR code's read-only data and the code of the home screens, the pairing and the buzzer |
 | 0x3E800-0x3EFFF | DataFlash; the loader may write [0x6000, 0x3F000), the application [0x4000, 0x6000) and [0x3E800, 0x3F000) (`fw/common/flash.c`): neither its own image nor the Miniware bootloader; the station application keeps its menu settings and its paired iron's address in the page 0x3E800 |
 | RAM 0x20000100-0x20006FFF | data and bss of both images; 0x20000000-0x200000FF belongs to the Miniware bootloader's vector table |
 | RAM 0x20007000-0x200077FF | NOINIT area (`struct noinit`), survives every reset except power-on; the stack is below 0x20008000 |
@@ -44,8 +44,8 @@ loader starts (a test build of the loader that hangs on a command: 5 times on th
 
 On the iron the loader and the application hold the power (PA9). The loader releases it after USB
 has been suspended for 7 s (no host on the bus, or the host suspended the port); the application
-after 7 s with the USB-C input on PA5 and the dock contacts on PA12 below 3.5 V and no Bluetooth link (the stock's
-criteria), so that a charger with no USB host keeps the iron on
+after 7 s with the USB-C input on PA5 and the dock contacts on PA12 below 3.5 V and no Bluetooth control link (the
+stock's criteria; a client that only reads the log does not count), so that a charger with no USB host keeps the iron on
 while it charges, and an iron off USB keeps running (and heating) from its supercap while the station
 or a phone is connected; heating started over USB, a debugging aid, does not hold the power. With the
 link it still goes off 7 s after
@@ -144,7 +144,7 @@ port is opened exclusively: two runs of `ts1c.py` take turns.
 
 The application and the loader of both boards take text commands on their USB serial port, in the syntax of the
 Bluetooth demo below (`fw/common/scpi.c`: the lines, the replies, the error queue), each from its one table: the
-iron's `fw/app/cmd_iron.c` serves Bluetooth and USB, the station's `fw/app/cmd_station.c` USB only, the loader's is in
+iron's `fw/app/cmd_iron.c` and the station's `fw/app/cmd_station.c` serve Bluetooth and USB, the loader's is in
 `fw/loader/main.c`. Opening the port (DTR rising) starts a new session, as a new Bluetooth
 link does; a line's reply goes out whole before the next line runs. Errors on the application's port go to the log as
 `usb: error ...`, and the iron logs a write of a setting with the transport (`usb: temp ...`, `ble: setting ...`).
@@ -246,8 +246,15 @@ same step as `STEP` until the next reset; over Bluetooth too.
 Everything survives a software, watchdog, pin and loader reset; a power cycle loses it. The log is
 emptied only when its magic is wrong, so the lines before a reset are still there after it.
 
-Where no USB data lines reach the board (on a USB PD charger, say), the log can come over Bluetooth instead:
+Where no USB data lines reach the board (on a USB PD charger, say), the log can come over Bluetooth instead: the
+application streams it to a client that connects to its log service (Bluetooth demo below), and a debug build
+broadcasts it with no link at all:
 
+- `make log-bt` (with `BOARD=` of the board) follows it from the application: `tools/btlog.py --connect` (bleak, on the
+  host's adapter) finds `TS1C-` (the iron) or `TS1CS-` (the station) by its name (`--address` picks one), connects,
+  turns the log stream on and prints the whole ring, then the log as it comes. When the link drops it prints
+  `[disconnected at HH:MM:SS]` and connects again; the ring then comes from its start again. It sends no commands; on
+  the iron it is the second link beside the station's. Ctrl-C stops it.
 - `make BTLOG=1 flash` (and `make BTLOG=1 app`, either board) builds the debug application into `build/<board>-btlog/`.
   Its Bluetooth is `fw/app/ble_log.c` in place of the iron's and the station's roles: no link, the log ring only, in
   non-connectable advertising every 20 ms. Each packet is one manufacturer-specific field, company id 0xFFFF: a tag
@@ -266,20 +273,43 @@ Where no USB data lines reach the board (on a USB PD charger, say), the log can 
 
 ## Bluetooth demo
 
-The application runs the WCH BLE library; the iron serves text commands in the form of SCPI over the Nordic UART
-Service, and the station polls it with them.
+The application runs the WCH BLE library; both boards serve text commands in the form of SCPI over the Nordic UART
+Service and stream their log, and the station polls the iron with those commands.
 
-- The iron is a peripheral. It advertises as `TS1C-XXXXXXXX` (the low and high 32 bits of its MAC as a 64-bit number,
-  XORed) with the Nordic UART Service (NUS) UUID `6e400001-b5a3-f393-e0a9-e50e24dcca9e` in the scan response and serves
-  that service alone (`fw/app/ble_iron.c`): RX `6e400002-b5a3-f393-e0a9-e50e24dcca9e` (write, write without response)
-  takes the bytes of command lines, TX `6e400003-b5a3-f393-e0a9-e50e24dcca9e` (notify, with its CCCD) gives the reply
-  lines once the client has turned its notifications on, in notifications of the ATT MTU less 3 (143 bytes at the
-  station's MTU of 146); a notification that finds no buffer goes 10 ms later, the rest of the reply after it. No
-  pairing, no bonds in flash. One link at a time; every link starts with an empty line, no replies waiting and an empty
-  error queue.
+- Both boards are peripherals (`fw/app/ble_peripheral.c`). The iron advertises as `TS1C-XXXXXXXX`, the station as
+  `TS1CS-XXXXXXXX` (the low and high 32 bits of the MAC as a 64-bit number, XORed; the station's name must not begin
+  with `TS1C-`, which the station's scan and the phone app take for an iron), with the Nordic UART Service (NUS) UUID
+  `6e400001-b5a3-f393-e0a9-e50e24dcca9e` in the scan response while no link holds the commands and the log service's
+  UUID while one does, and serve two services:
+  - NUS, the board's commands: RX `6e400002-b5a3-f393-e0a9-e50e24dcca9e` (write, write without response) takes the
+    bytes of command lines, TX `6e400003-b5a3-f393-e0a9-e50e24dcca9e` (notify, with its CCCD) gives the reply lines once
+    the client has turned its notifications on, in notifications of the ATT MTU less 3 (143 bytes at the station's MTU
+    of 146); a notification that finds no buffer goes 10 ms later, the rest of the reply after it;
+  - the log, service `e9d80001-e737-4626-b0b6-5270d3335568` with one characteristic `e9d80002-e737-4626-b0b6-5270d3335568`
+    (notify, with its CCCD): a client that turns its notifications on gets the whole ring first, from its oldest whole
+    line as `make log` prints it, then every byte as it is written, in notifications of the ATT MTU less 3, each link
+    from its own position; where the ring overwrote bytes before they went, a line `[lost N bytes]` comes in their
+    place and the stream goes on from the oldest byte left. Every 10 ms one notification goes to each link that listens,
+    and only while none of that link's packets waits in the link layer, so the log does not take the buffers the
+    replies and the station's lines to its iron need.
+
+  The iron takes two links (the station or a phone, and a log client), the station one (a computer or a phone; its link
+  to the iron is its one link as central, as the SDK's CentPeri example does both); advertising goes on while fewer are
+  up, so the iron stays on air while the station is linked. The commands belong to one link, the control link: the
+  first that writes RX or turns TX's notifications on while no link holds them. RX written by another link meanwhile is
+  refused: a write request gets the ATT error 0x03 (write not permitted), a write without response is dropped with no
+  word to the client; the first refusal on that link is logged (`ble: commands of handle N refused, handle M holds
+  them`). While a link holds the commands the scan response lists the log service instead of NUS, so the station's scan
+  and the phone app, which look for NUS, pass over an iron someone controls, as they did when the iron held one link;
+  `make log-bt` finds it by its name. What the end of a link means to the iron (the dock word forgotten, the heat commanded over Bluetooth
+  stopped) and the power hold of a link belong to the control link alone: a log client changes nothing of the iron's
+  behaviour. No pairing, no bonds in flash. Every control link starts with an empty line, no replies waiting and an
+  empty error queue.
 - The commands: `fw/common/scpi.c` splits and runs the lines, `fw/app/cmd_iron.c` holds the iron's table (its USB
-  port takes the same, and the commands of "Text commands" above are in it as well), and `fw/app/protocol.h` names the
-  fields (the enums without their prefix).
+  port takes the same, and the commands of "Text commands" above are in it as well), `fw/app/cmd_station.c` the
+  station's (the same as its USB port's, with a reply as long, so `:DISP:DATA?` comes whole), and `fw/app/protocol.h`
+  names the fields (the enums without their prefix). The lines, the replies and the errors below are the same on both
+  boards; the commands from `*IDN?` on are the iron's (the station's are in "Text commands").
   - A line ends at LF (CR is dropped) and holds commands separated by `;`, each absolute (the leading `:` may be left
     out); the headers are case-insensitive and exactly the forms below, no long forms. A parameter is an integer (decimal, or `0x` and hex
     digits), a boolean (`ON`, `OFF`, `1`, `0`), a word of the command's own list (`OFF`, `RTIP`, ...) or an IEEE 488.2
@@ -288,7 +318,7 @@ Service, and the station polls it with them.
   - The replies of a line's queries come back as one line, joined by `;` and ended by LF; a line without queries gets no
     reply. A reply of several fields is `NAME=value`, `,` between them; integers are decimal (the PDOs of `:PD?` hex), booleans `ON` or `OFF`;
     bytes come as a definite block.
-  - Errors go to the iron's log (`ble: error -113 "Undefined header" at "FOO?"`) and to a queue of 8 that `:SYST:ERR?`
+  - Errors go to the board's log (`ble: error -113 "Undefined header" at "FOO?"`) and to a queue of 8 that `:SYST:ERR?`
     reads oldest first, one an answer: `0,"No error"`, `-109,"Missing parameter"`, `-113,"Undefined header"`,
     `-221,"Settings conflict"` (a command the iron cannot do in its state now), `-222,"Data out of range"` (also a parameter that is not a number, a boolean or a word of the list where one is wanted), `-311,"Memory error"` (`:FLAS`), `-363,"Input
     buffer overrun"`.
@@ -321,7 +351,7 @@ Service, and the station polls it with them.
     (boolean), its PD contract in mV and the dock's budget in mA (0 and 0 without PD), the station sleeps (boolean);
     forgotten at the disconnect. `:DOCK?`: `IN=…,MV=…,BUDGET_MA=…,SLEEP=…`, `IN` being the iron's own answer to "in
     the dock" (the word in this link, else the contacts at 4 V or more).
-- The station is a central (`fw/app/ble_station.c`). It scans for a `TS1C-` name with NUS in the scan response,
+- The station is also a central (`fw/app/ble_station.c`). It scans for a `TS1C-` name with NUS in the scan response,
   connects, asks for the ATT MTU of 146, finds NUS, RX, TX and TX's CCCD, and turns the notifications on. Then it polls
   the iron: each poll is one line written to RX without response, the writes waiting first (`:DOCK …`,
   `:SETT:PREHEAT …;:SETT:OFF 2400;:SETT:BOOST …`, `:TEMP …`), then `:MEAS?`, then `:PD?` if a second has passed since
@@ -414,12 +444,13 @@ Service, and the station polls it with them.
   still being written; a reply missing for 2 s or not answering its line puts its writes back; a reconnect after a
   disconnect), `station.js` is the logic of `home_station.c` and `ui_station.c` without the drawing, `settings.js` the
   settings in localStorage, `ui/` the screens as SVG, `fake.js` the fake iron of `?demo=`. `make web` serves it at
-  http://localhost:8000; `.github/workflows/pages.yml` publishes `web/` on GitHub Pages on a push to main. The iron holds
-  one link: while the station is linked, the iron does not advertise and the phone does not find it.
+  http://localhost:8000; `.github/workflows/pages.yml` publishes `web/` on GitHub Pages on a push to main. While the
+  station holds the iron's control link, the iron's scan response lists the log service, not NUS, and the phone does
+  not find it.
 - `make log` and `make log BOARD=iron` show both ends: `ble: found ...`, `ble: iron OpenWare,TS1C-IRON,...`,
   `ble: telemetry ...`, `ble: dock 1 written`, `ble: settings written` on the station; `ble: advertising as ...`,
-  `ble: connected to ...`, `ble: notifications on` and every write (`ble: dock ...`, `ble: setting PREHEAT 250`,
-  `ble: temp ...`) on the iron.
+  `ble: connected to ..., handle N`, `ble: notifications on, handle N`, `ble: log stream on, handle N` and every write
+  (`ble: dock ...`, `ble: setting PREHEAT 250`, `ble: temp ...`) on the iron.
 - The iron measures without heating (`fw/app/sense.c`, software I2C in `fw/app/i2c.c`): every 100 ms the USB-C input
   on PA5, the dock on PA12 and the BC_LVL of the CC line the PD sink took (below); every 200 ms the SC8815 ADC (VBUS,
   VBAT, IBUS, IBAT; the charger is enabled by PB15 = 0 with PSTOP = PB14 held at 1, and only AD_START is written);
@@ -562,9 +593,9 @@ The flash row 0xFA00-0xFAFF of the bench iron does not program: written word by 
 64 words take, at other places on every try, while the row 0xFB00-0xFBFF takes all 64 and erasing
 works. So the application leaves the page 0xFA00-0xFBFF out on both boards (`fw/app/link.ld`): its
 own code and data go below 0xFA00 (about 39 KB, the link fails when they outgrow it), the library
-from 0xFC00. `.image_hi` after the library holds the code and read-only data of `cdc.o` and the `cmd_*.o` (the USB
-serial port and the command tables), on the station also the read-only data of `fonts.o`, `logo.o` and `qr.o` and the code
-of `home_station.o`, `pair_station.o` and `buzzer_station.o`, to leave room below (about 7.6 KB free there; the iron has about 5.0 KB).
+from 0xFC00. `.image_hi` after the library holds the code and read-only data of `cdc.o`, the `cmd_*.o` and
+`ble_peripheral.o` (the USB serial port, the command tables and the Bluetooth peripheral), on the station also the read-only data of `fonts.o`, `logo.o` and `qr.o` and the code
+of `home_station.o`, `pair_station.o` and `buzzer_station.o`, to leave room below (about 6.3 KB free there; the iron has about 5.9 KB).
 
 ## Versions and releases
 

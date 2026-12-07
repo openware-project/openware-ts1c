@@ -28,7 +28,7 @@ endif
 # BTLOG=1: the debug build, whose Bluetooth only broadcasts the log (ble_log.c) in place of the board's role. It has its
 # own output directory: make 3.81 compares whole seconds, so a relink in the same directory could be skipped.
 BTLOG ?=
-BLE_ROLE_OBJ := $(if $(filter 1,$(BTLOG)),ble_log.o,ble_iron.o ble_station.o)
+BLE_ROLE_OBJ := $(if $(filter 1,$(BTLOG)),ble_log.o,ble_peripheral.o ble_station.o)
 
 # PDTEST=1: the PD test build (pd.c): the station's wanted voltage alternates every 5 s while the iron is out of the dock,
 # the iron's steps 9, 12 and 5 V with no charge while a source is on USB-C; its own output directory too, for the same reason.
@@ -69,9 +69,9 @@ CFLAGS  := -mcpu=cortex-m0 -mthumb -Os -Wall -Wextra -ffreestanding -MMD -MP \
            -Ivendor/wch -D__PACKED= -DBOARD_$(if $(filter iron,$(BOARD)),IRON,STATION) $(BTLOG_DEF) $(PDTEST_DEF)
 
 LOADER_OBJ := $(addprefix $(BUILD)/loader/,main.o flash.o board.o cdc.o scpi.o cmd_sys.o startup.o)
-# ble_iron.c, cmd_iron.c, sense.c, charge.c, led_iron.c, ble_station.c, cmd_station.c, oled.c, fonts.c, logo.c, qr.c, home_station.c,
+# cmd_iron.c, sense.c, charge.c, led_iron.c, ble_station.c, cmd_station.c, oled.c, fonts.c, logo.c, qr.c, home_station.c,
 # ui_station.c, settings_station.c, dock_station.c, pair_station.c and buzzer_station.c compile to nothing on the other board
-# (BOARD_IRON, BOARD_STATION); i2c.c, pd.c, pd_msg.c, cdc.c, cmd_sys.c and scpi.c are both's.
+# (BOARD_IRON, BOARD_STATION); ble_peripheral.c, i2c.c, pd.c, pd_msg.c, cdc.c, cmd_sys.c and scpi.c are both's.
 APP_OBJ    := $(addprefix $(BUILD)/app/,main.o fault.o log.o board.o cdc.o flash.o mem.o scpi.o cmd_sys.o settings_station.o \
                 ble.o $(BLE_ROLE_OBJ) cmd_iron.o cmd_station.o adc.o sense.o i2c.o charge.o heat.o led_iron.o oled.o fonts.o logo.o qr.o \
                 home_station.o ui_station.o dock_station.o pair_station.o buzzer_station.o pd.o pd_msg.o version.o startup.o)
@@ -92,7 +92,7 @@ check_sections = $(OBJDUMP) -h $(1) | awk '/^ *[0-9]+ / { name = $$2; getline; \
 
 .DEFAULT_GOAL := help
 
-.PHONY: help loader app dist fonts screens emulator pdtest web flash flash-loader info heat input scpi log log-follow btlog fault dump screen station-env clean FORCE
+.PHONY: help loader app dist fonts screens emulator pdtest web flash flash-loader info heat input scpi log log-follow log-bt btlog fault dump screen station-env clean FORCE
 
 help:
 	@echo "BOARD=station (default) or BOARD=iron selects the board for every target below, e.g. make loader BOARD=iron"
@@ -106,7 +106,7 @@ help:
 	@echo "make pdtest   build and run the host test of fw/app/pd_msg.c (the PD messages, the choice of a PDO by either rule, CRC-32) on this computer"
 	@echo "make web      serve the Web Bluetooth app (web/) at http://localhost:8000 on this computer (Ctrl-C to stop)"
 	@echo "make dist     build both boards and write dist/STATION.HEX, IRON.HEX (for the Miniware updater), openware-ts1c-<version>-<board>-app.hex and SHA256SUMS"
-	@echo "STATION_HOST=user@host runs the USB targets below (flash, flash-loader, info, heat, input, scpi, log, log-follow, btlog, fault, dump, screen) on that host over ssh; empty (default): on this computer. Put it in local.mk"
+	@echo "STATION_HOST=user@host runs the USB targets below (flash, flash-loader, info, heat, input, scpi, log, log-follow, log-bt, btlog, fault, dump, screen) on that host over ssh; empty (default): on this computer. Put it in local.mk"
 	@echo "make flash    build the app and flash it over USB"
 	@echo "make flash-loader  build $(INSTALL_HEX) and have the running app rewrite the loader with its loader over USB; it runs from the next reset"
 	@echo "make info     print what the board reports over USB (loader or app, image id, reset reason)"
@@ -116,6 +116,7 @@ help:
 	@echo "make scpi     LINE='*IDN?' sends a line of text commands to the board, the application or the loader, over its USB serial port and prints the reply and the errors"
 	@echo "make log      print the application log kept in the board RAM"
 	@echo "make log-follow  follow the application log over USB (Ctrl-C to stop)"
+	@echo "make log-bt   follow the application log over Bluetooth, connected to the board's log service with bleak, reconnecting after a drop (Ctrl-C to stop)"
 	@echo "make btlog    follow the log a BTLOG=1 build broadcasts, with the Bluetooth adapter of this computer or STATION_HOST (Ctrl-C to stop)"
 	@echo "make fault    print the recorded fault of the application, if any"
 	@echo "make screen   station only: read the display over USB (:DISP:DATA?) into $(BUILD)/screen.png"
@@ -294,6 +295,10 @@ log: station-env
 # ts1c.py there instead of leaving it polling the board.
 log-follow: station-env
 	$(call on_board,tools/ts1c.py,tools/ts1c.py --board $(BOARD) log -f,-tt)
+
+# tools/btlog.py --connect needs bleak in the host's venv; ssh -tt as for log-follow.
+log-bt: station-env
+	$(call on_board,tools/btlog.py,tools/btlog.py --board $(BOARD) --connect,-tt)
 
 # The host's python3: tools/btlog.py needs no packages, only root for the raw HCI socket.
 btlog:

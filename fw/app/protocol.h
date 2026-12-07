@@ -1,8 +1,8 @@
 /*
- * The iron's protocol over Bluetooth, shared by the iron's server (ble_iron.c, cmd_iron.c) and the station's client
+ * The iron's protocol over Bluetooth, shared by the iron's server (ble_peripheral.c, cmd_iron.c) and the station's client
  * (ble_station.c): text commands (fw/common/scpi.h, docs/development.md, "Bluetooth demo") over the Nordic UART
  * Service, and the fields of their replies and parameters, named as the enums below without their prefix
- * (ts1c_*_names[]).
+ * (ts1c_*_names[]). The station serves its own commands (cmd_station.c) over the same service, and both boards the log.
  */
 
 #ifndef PROTOCOL_H
@@ -20,8 +20,21 @@
 #define NUS_RX          0x02u
 #define NUS_TX          0x03u
 
+/*
+ * The log service of both boards (ble_peripheral.c), e9d800NN-e737-4626-b0b6-5270d3335568 in the same byte order: the
+ * service and its one characteristic, notify only, which streams the log ring to a client that turns its notifications on.
+ */
+#define LOG_UUID(n)     { 0x68, 0x55, 0x33, 0xd3, 0x70, 0x52, 0xb6, 0xb0, 0x26, 0x46, 0x37, 0xe7, (n), 0x00, 0xd8, 0xe9 }
+#define LOG_SERVICE     0x01u
+#define LOG_STREAM      0x02u
+
 /* The iron's Bluetooth name: this and 8 hex digits. */
 #define TS1C_NAME_PREFIX    "TS1C-"
+/*
+ * The station's Bluetooth name: this and 8 hex digits. It must not begin with TS1C_NAME_PREFIX: the station's own scan
+ * and the phone app (web/devices/ts1c/protocol.js) take a name that does for an iron.
+ */
+#define TS1C_STATION_NAME_PREFIX    "TS1CS-"
 
 /*
  * The telemetry, the fields of :MEAS?, one snapshot: integers, signed but for the words of TS1C_TEL_UNSIGNED, which

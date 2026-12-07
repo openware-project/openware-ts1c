@@ -34,10 +34,11 @@
  */
 #define BLE_WINDOW_WIDENING 128u
 
+/* The low two bits: links as peripheral; above them: links as central (the station's iron). */
 #if defined(BOARD_IRON)
-#define BLE_CONNECT_NUMBER  0x01u           /* one link as peripheral */
+#define BLE_CONNECT_NUMBER  BLE_PERIPHERAL_LINKS
 #else
-#define BLE_CONNECT_NUMBER  (0x01u << 2)    /* one link as central */
+#define BLE_CONNECT_NUMBER  (BLE_PERIPHERAL_LINKS | 0x01u << 2)
 #endif
 
 #define HAL_CALIBRATION_EVENT   0x2000u     /* HAL_REG_INIT_EVENT of the SDK */
