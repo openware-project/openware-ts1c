@@ -22,7 +22,7 @@
 #define SET_STEP_MAX        25
 #define SET_LIGHT_MIN       1
 #define SET_LIGHT_MAX       10
-#define SET_SCREEN_COUNT    7           /* the home screens, enum screen in home_station.h */
+#define SET_SCREEN_COUNT    8           /* the home screens, enum screen in home_station.h */
 
 struct station_settings {
     uint16_t work_c;            /* Work Temp: the home screen's setpoint */

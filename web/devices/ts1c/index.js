@@ -46,7 +46,7 @@ export default {
         style = null;
     },
 
-    /* ?demo=<state> (fake.js), with &screen=<0..6> for the home screen and &page=settings|pd|versions for a page. */
+    /* ?demo=<state> (fake.js), with &screen=<0..7> for the home screen and &page=settings|pd|versions for a page. */
     demo(container, params) {
         const transport = createFakeTransport(params.get('demo'));
 

@@ -5,7 +5,7 @@
 
 HARNESS is tools/screens/harness.c built for the host: it draws the frames on its stdin with ui_station.c,
 home_station.c, oled.c, fonts.c, logo.c and qr.c and writes the framebuffer. Every home screen (Classic, Budget, Power flow, Dial,
-Graph, Sources, Trend) is drawn in every state below, and the menu, in the list and in edit mode, with the PD page, the station's and the iron's, and the Mobile app page; each picture goes to
+Graph, Sources, Trend, Charge) is drawn in every state below, Charge in a few more of its own (CHARGE_STATES), and the menu, in the list and in edit mode, with the PD page, the station's and the iron's, and the Mobile app page; each picture goes to
 OUT_DIR/<screen>_<state>.png in the panel's colours (rows 0..15 yellow, 16..63 cyan), 4 times the size, and all of
 them to OUT_DIR/sheet.png. The start screen, the logo, goes to OUT_DIR/logo.png and the home screen of a station without an
 iron of its own to OUT_DIR/noiron.png (noiron_wait.png while an iron in the dock is being checked, reset.png under the
@@ -41,8 +41,9 @@ def menu_items():
 
 ITEM = menu_items()
 
-SCREENS = ['classic', 'budget', 'flow', 'dial', 'graph', 'sources', 'trend']     # enum screen in home_station.h
+SCREENS = ['classic', 'budget', 'flow', 'dial', 'graph', 'sources', 'trend', 'charge']     # enum screen in home_station.h
 STATES = ['heat', 'hold', 'dock', 'idle', 'off', 'nolink', 'released']
+CHARGE_STATES = ['cool', 'low', 'full', 'fahrenheit']   # Charge only: the phase left out above, its level's ends, deg F
 # name, item, edit, saved, capped
 MENU = [('menu_list', ITEM['WORK'], 0, 0, 0), ('menu_list_end', ITEM['RESET'], 0, 0, 0), ('menu_work', ITEM['WORK'], 1, 0, 0),
         ('menu_limit', ITEM['PREHEAT'], 1, 0, 1), ('menu_saved', ITEM['WORK'], 1, 1, 0), ('menu_time', ITEM['IDLE_TIME'], 1, 0, 0),
@@ -170,12 +171,22 @@ def states():
     s['nolink'] = dict(linked=False, docked=True, tel=[0] * len(TEL), hist=[])
     # the paired iron released (three presses of B) and taken out of the dock, by a phone say: no link, none sought
     s['released'] = dict(linked=False, docked=False, released=True, tel=[0] * len(TEL), hist=[])
+    # Charge's own. Cooling: the hold's second with the tip at 345 C, coming down to 300 after a boost (made up)
+    s['cool'] = state(506, False, cs=5, switches=SW_SC8815 | SW_REVERSE | SW_HEATER, bc_lvl=0, vin=0.0, dock_v=0.3,
+                      tip=345.0)
+    # the hold's second with the supercapacitor nearly empty, 2.95 V: one fifth of its energy left (made up)
+    s['low'] = state(506, False, cs=5, switches=SW_SC8815 | SW_REVERSE, bc_lvl=0, vin=0.0, dock_v=0.3, vbat=2.95)
+    # the dock's second with the charge at its end: the supercapacitor at 4.1 V, the SC8815 in EOC (made up)
+    s['full'] = state(173, True, cs=2, switches=SW_DOCK | SW_SC8815, bc_lvl=0, vin=0.0, dock_v=4.64, vbus=4.45,
+                      ibus=0.2, sp=150, vbat=4.10, ibat=0.0)
+    # the hold in deg F: the tip and the setpoints in deg F
+    s['fahrenheit'] = dict(s['hold'], fahrenheit=True)
     return s
 
 
 def frame(st, screen, item=-1, edit=0, saved=0, capped=0, anim=0, iron=0):
-    lines = ['%d %d %d %d %d %d %d %d %d %d' % (screen, item, edit, saved, capped, anim, st['linked'], st['docked'], iron,
-                                               st.get('released', False)),
+    lines = ['%d %d %d %d %d %d %d %d %d %d %d' % (screen, item, edit, saved, capped, anim, st['linked'], st['docked'], iron,
+                                                  st.get('released', False), st.get('fahrenheit', False)),
              ' '.join(map(str, st['tel'])), str(len(st['hist']))]
     lines += ['%d %d %d %d' % h for h in st['hist']]
     return '\n'.join(lines) + '\n'
@@ -197,9 +208,9 @@ def picture(fb):
 
 
 def sheet(pics, path):
-    """All the pictures at half their size: a row per state, a column per screen, the menu in the last row."""
+    """All the pictures at half their size: a row per state, a column per screen, Charge's own states and the menu last."""
     w, h, gap, left, top = 64 * SCALE, 32 * SCALE, 8, 56, 18
-    rows = STATES + ['menu']
+    rows = STATES + ['charge', 'menu']
     columns = max(len(SCREENS), len(MENU))
     im = Image.new('RGB', (left + columns * (w + gap), top + len(rows) * (h + gap)), (48, 48, 48))
     d = ImageDraw.Draw(im)
@@ -208,7 +219,8 @@ def sheet(pics, path):
     for i, row in enumerate(rows):
         y = top + i * (h + gap)
         d.text((4, y + h // 2 - 6), row, fill=(230, 230, 230))
-        names = [m[0] for m in MENU] if row == 'menu' else ['%s_%s' % (s, row) for s in SCREENS]
+        names = ([m[0] for m in MENU] if row == 'menu' else ['charge_' + st for st in CHARGE_STATES] if row == 'charge'
+                 else ['%s_%s' % (s, row) for s in SCREENS])
         for j, name in enumerate(names):
             im.paste(pics[name].resize((w, h), Image.NEAREST), (left + j * (w + gap), y))
     im.save(path)
@@ -222,7 +234,7 @@ def main():
     s = states()
     pics = {}
     for k, name in enumerate(SCREENS):
-        for st in STATES:
+        for st in STATES + (CHARGE_STATES if name == 'charge' else []):
             pics['%s_%s' % (name, st)] = picture(draw(harness, [frame(s[st], k)]))
     for name, item, edit, saved, capped in MENU:
         pics[name] = picture(draw(harness, [frame(s['hold'], 0, item, edit, saved, capped, iron=name in IRON_PD_VIEW)]))

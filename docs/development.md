@@ -121,7 +121,8 @@ release has these images ready in its zips: `STATION1.HEX`/`STATION2.HEX` and `I
   `tools/mkdial.py`, `tools/mklogo.py` and `tools/mkqr.py`.
 - `make screens` draws the station's screens on this computer, no board needed: `tools/screens/harness.c` builds the
   firmware's drawing code with the host `cc`, and `tools/screens.py` writes every home screen in every test state (the
-  iron's telemetry built from a bench run, `tools/screens/bench.log`), the menu, the start screen (`logo.png`), the screen of a station without an iron (`noiron.png`) and the home screens
+  iron's telemetry built from a bench run, `tools/screens/bench.log`; Charge in a few more of its own: cooling, the
+  supercapacitor nearly empty and full, °F), the menu, the start screen (`logo.png`), the screen of a station without an iron (`noiron.png`) and the home screens
   with the iron released (`*_released.png`) into
   `build/screens/`, in the panel's colours and 4 times the size, with the home screens and the menu on `sheet.png`.
 - `make pdtest` builds and runs the host test of `fw/app/pd_msg.c` (the PD messages, both rules for choosing a PDO, the
@@ -203,7 +204,7 @@ transport (`usb: heat on`, `usb: setting WORK 290`, `usb: settings reset`):
 - `:SETT?`: every setting of the menu, `WORK=300,BOOST=400,PREHEAT=250,IDLETIME=600,IDLETEMP=150,SLEEPTIME=1800,UNIT=C,
   STEP=1,LIGHT=5,SCREEN=2,NOPD=OFF,BEEPSTART=ON,BEEPREADY=ON,BEEPLOW=ON` by default; `:SETT:<name> <v>` and
   `:SETT:<name>?` one of them. The temperatures are in °C whatever Temp Unit is, the times in s, `UNIT` `C|F`,
-  `SCREEN` 0-6 in the menu's order, `NOPD` and the beeps `ON|OFF`; a value the menu could not set gives -222: outside
+  `SCREEN` 0-7 in the menu's order, `NOPD` and the beeps `ON|OFF`; a value the menu could not set gives -222: outside
   its range, a time not a multiple of 30 s, Preheat Temp above Work Temp (Work Temp below Preheat Temp pulls it down,
   as the menu does). A write acts as a turn in the menu: saved 3 s after, the iron sent the new settings or target, the
   screen redrawn; but it is no input at the station: it does not wake it, and the count in the dock goes on, so an
@@ -374,14 +375,14 @@ Service and stream their log, and the station polls the iron with those commands
   of B again or `:IRON:LINK ON`, an iron is put in the dock (the check starts as above) or the station resets
   (`pair: ... released (three presses of B)`, `pair: ... taken back (...)`).
 - The station's display (SSD1306 128×64 on SPI0, rows 0-15 yellow and 16-63 cyan; `fw/app/oled.c`, the pixel, line and
-  rectangle routines ported from GyverOLED, MIT) shows one of seven home screens (`fw/app/home_station.c`), picked by the
+  rectangle routines ported from GyverOLED, MIT) shows one of eight home screens (`fw/app/home_station.c`), picked by the
   Screen item of the menu, Power flow by default: Classic, the tip temperature large with the setpoint and the power;
   Budget, Classic with a power budget bar, what the active input can give against what the tip and the supercap take;
   Power flow, the iron's power path: the USB-C and dock inputs through their switches to the node, from the node to the
   tip only through the heater switch, the SC8815 and the supercap a branch off the node, the energy moving as chevrons;
   Dial, a dial 0-450 °C; Graph, a graph of the tip temperature, the setpoint and the power over the last 64 readings;
   Sources, Graph with the budget and the power split by source; Trend, the temperature large and a strip of the last 128
-  readings. The graphs take one reading a second (each new telemetry read) and start over at a disconnect. Every screen tells no link,
+  readings; Charge, the supercapacitor's level as one big battery lit in fifths, the tip temperature large inside it. The graphs take one reading a second (each new telemetry read) and start over at a disconnect. Every screen tells no link,
   the iron released (`RELEASED` in place of no link, with `3x B: link`),
   off, in the dock, the rest on USB out of the dock (IDLE), heating, cooling and ready apart; the
   yellow band glows solid with dark letters while the tip is at the setpoint (ready). While the iron's SC8815 does not answer, the
@@ -414,7 +415,7 @@ Service and stream their log, and the station polls the iron with those commands
   B opens the menu with the stock station's items (V1.60) without Language and the long press of B that disconnects
   (three presses of B above do it), with Boost Temp,
   Screen, No-PD Heat, Beep Start, Beep Ready, Beep Low, PD, Mobile app and Reset items: Work Temp, Boost Temp, Preheat Temp, Idle Time (the time in the dock to Idle Temp, 30-2400 s), Idle Temp (held in the dock after Idle Time when lower than Preheat Temp), Sleep Time (the time in the dock to the sleep, 30-2400 s), Temp Unit, Temp Step (1-25), Back Light
-  (1-10), Screen (Classic, Budget, Power flow, Dial, Graph, Sources, Trend), No-PD Heat (Off, On; Off by default), Beep Start, Beep Ready, Beep Low (Off, On; On by default: the buzzer beeps once at start, once when a heat-up reaches the setpoint, three times when the supercapacitor falls below 2.98 V while the iron heats from it), PD (the state of the USB-C power source: its PD state, the CC and its Type-C current, the contract and the dock's budget, the source's PDOs, the 5 V-only block, the longest service of the PD interrupt; redrawn every 250 ms while open), Versions (the Miniware loader's version and the station's,
+  (1-10), Screen (Classic, Budget, Power flow, Dial, Graph, Sources, Trend, Charge), No-PD Heat (Off, On; Off by default), Beep Start, Beep Ready, Beep Low (Off, On; On by default: the buzzer beeps once at start, once when a heat-up reaches the setpoint, three times when the supercapacitor falls below 2.98 V while the iron heats from it), PD (the state of the USB-C power source: its PD state, the CC and its Type-C current, the contract and the dock's budget, the source's PDOs, the 5 V-only block, the longest service of the PD interrupt; redrawn every 250 ms while open), Versions (the Miniware loader's version and the station's,
   `S: 1.80 vX.Y.Z`, and the iron's, `P: vX.Y.Z`, while linked; `+` after a build that is not exactly a tag), Mobile app (a QR code of
   the phone app's address, https://openware-project.github.io/openware-ts1c/, over the whole screen; the menu's 10 s
   timeout does not apply to it), Reset (No, Yes: left on Yes, every setting goes back to its default and the paired iron is

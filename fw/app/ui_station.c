@@ -1,5 +1,5 @@
 /*
- * The station's user interface: the home screen (home_station.c, one of seven layouts picked by the Screen item), the
+ * The station's user interface: the home screen (home_station.c, one of eight layouts picked by the Screen item), the
  * menu, and the encoder and the buttons. At start the panel shows the OpenWare logo (logo.c) until 2 s after the main
  * loop starts. A station without an iron of its own shows the dock screen (logo.c) in place of the home screen; an iron
  * put in the dock turns its arrow into a waiting sign, and the home screen comes once the iron has passed the check and

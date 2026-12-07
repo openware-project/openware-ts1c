@@ -1,5 +1,5 @@
 /*
- * The station's home screens (home_station.c): seven layouts of the iron's telemetry, the one shown chosen by the
+ * The station's home screens (home_station.c): eight layouts of the iron's telemetry, the one shown chosen by the
  * Screen item of the menu (station_settings.screen); the history of the readings for the graphs. Station only.
  */
 
@@ -21,6 +21,7 @@ enum screen {
     SCREEN_GRAPH,   /* a graph of the tip temperature, the setpoint and the power over 64 s */
     SCREEN_SOURCES, /* Graph with the power budget, the power comb split by the source */
     SCREEN_TREND,   /* the temperature large and a 128 s strip of the temperature and the power */
+    SCREEN_CHARGE,  /* the supercapacitor's level as one big battery, the tip temperature large inside it */
     SCREEN_COUNT
 };
 

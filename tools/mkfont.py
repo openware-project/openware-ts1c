@@ -31,7 +31,7 @@ STRINGS = {
                'SETTINGS', 'STATION PD', 'IRON PD', 'Work Temp', 'Boost Temp', 'Preheat Temp',
                'Idle Time', 'Idle Temp', 'Sleep Time', 'Temp Unit', 'Temp Step', 'Back Light', 'Screen', 'No-PD Heat', 'PD', 'Versions',
                'NO PD', 'Off', 'On',                            # NO PD in place of OFF; the No-PD Heat item's values
-               'Classic', 'Budget', 'Power flow', 'Dial', 'Graph', 'Sources', 'Trend',  # the Screen item's values
+               'Classic', 'Budget', 'Power flow', 'Dial', 'Graph', 'Sources', 'Trend', 'Charge',  # the Screen item's values
                'HW / FW', 'S: 1.80', 'P: --',                  # the Versions rows; the loader's version is "1.80"
                'Mobile app',                                    # a menu item, the title of its QR page
                'Beep Start', 'Beep Ready', 'Beep Low',          # the beep items

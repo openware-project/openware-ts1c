@@ -16,8 +16,8 @@
 import { TEL, PDW, SW, CHARGE, SRC, DOCK_MIN_MV, DOCK_MA, pdUsbLimitMa } from './protocol.js';
 
 /* The home screens, in the order of the Screen item. */
-export const SCREEN_NAMES = Object.freeze(['Classic', 'Budget', 'Power flow', 'Dial', 'Graph', 'Sources', 'Trend']);
-export const SCREEN = Object.freeze({ CLASSIC: 0, BUDGET: 1, FLOW: 2, DIAL: 3, GRAPH: 4, SOURCES: 5, TREND: 6 });
+export const SCREEN_NAMES = Object.freeze(['Classic', 'Budget', 'Power flow', 'Dial', 'Graph', 'Sources', 'Trend', 'Charge']);
+export const SCREEN = Object.freeze({ CLASSIC: 0, BUDGET: 1, FLOW: 2, DIAL: 3, GRAPH: 4, SOURCES: 5, TREND: 6, CHARGE: 7 });
 
 export const POWER_FULL_DW = 360;       /* 36 W: 12.2 V^2 / 4.19 Ohm at 100 % duty */
 export const BUDGET_FULL_DW = 360;      /* the right end of the budget bar, a square root scale */

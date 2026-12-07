@@ -4,12 +4,12 @@
  * 1024 bytes) goes to stdout. tools/screens.py writes the frames and turns the framebuffers into PNGs.
  *
  * A frame, whitespace-separated numbers:
- *   screen item edit saved capped anim linked docked iron_pd released
+ *   screen item edit saved capped anim linked docked iron_pd released fahrenheit
  *                                                station_settings.screen; the menu item (-1 home); whether it is
  *                                                being edited (0 the list); its saved mark; whether the ceiling hint shows (0/1);
  *                                                the chevrons' phase; the link; the station's dock sensor; 1: the PD page shows
  *                                                the iron's PD (the snapshot below), 0: the station's; the paired iron
- *                                                released (pair_station_released())
+ *                                                released (pair_station_released()); Temp Unit (1: deg F)
  *   TS1C_TEL_COUNT words                         the telemetry of the reading on show
  *   n, then n x (tip_dc power_dw reg_sp_c reg_src)  the readings before it, the oldest first, the last one the reading
  *                                                on show
@@ -93,13 +93,14 @@ static bool read_int(int *v)
 /* One frame from stdin into the link, the history and the user interface's state; false at the end of the input. */
 static bool read_frame(void)
 {
-    int screen, item, edit, saved, capped, anim_phase, linked, dk, iron, rel, n, v;
+    int screen, item, edit, saved, capped, anim_phase, linked, dk, iron, rel, fahrenheit, n, v;
 
-    if (scanf("%d %d %d %d %d %d %d %d %d %d", &screen, &item, &edit, &saved, &capped, &anim_phase, &linked, &dk, &iron,
-              &rel) != 10) {
+    if (scanf("%d %d %d %d %d %d %d %d %d %d %d", &screen, &item, &edit, &saved, &capped, &anim_phase, &linked, &dk, &iron,
+              &rel, &fahrenheit) != 11) {
         return false;
     }
     released = rel != 0;
+    station_settings.fahrenheit = (uint8_t)(fahrenheit != 0);
     station_settings.screen = (uint8_t)screen;
     menu_item = item;
     menu_edit = edit != 0;

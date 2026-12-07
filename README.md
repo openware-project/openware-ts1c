@@ -54,7 +54,7 @@ to it are a model, so nothing gets hot. It is one file, `web/emulator/index.html
 
 ## Station screens
 
-Seven home screens; the menu item Screen picks one, or hold B and turn the encoder.
+Eight home screens; the menu item Screen picks one, or hold B and turn the encoder.
 
 The yellow band on top names the phase: `NO PAIRED IRON` (no iron of its own: put the iron in the dock), `NO LINK` (its iron not found), `RELEASED` (its iron let go by three presses of B), `OFF` (with `HOT` while the tip is still hot),
 `DOCK 150` (in the dock, holding the preheat temperature), `IDLE 150` (the rest on a 5 V charger), `HEATING`,
@@ -73,7 +73,7 @@ while the supercapacitor charges, its voltage and level, and the Bluetooth sign,
 | <img src="docs/screens/classic_heat.png" width="256"> | Heating to 300 °C |
 | <img src="docs/screens/classic_hold.png" width="256"> | At the setpoint |
 
-The seven home screens:
+The eight home screens:
 
 **Classic** — the tip temperature in large digits, the setpoint after ▸, the heater's power, a power bar below.
 
@@ -114,6 +114,13 @@ readings, one a second; the numbers are in the band.
 dashed, the power below.
 
 <img src="docs/screens/trend_heat.png" width="256">
+
+**Charge** — for reading from across the bench: the iron's supercapacitor as one big battery lit in fifths (the level
+Power flow shows), the tip temperature in the largest digits inside it, dark where the battery is lit. The band has the
+phase, the lightning sign while the supercapacitor charges and the setpoint; the battery is dotted while its level is
+not known.
+
+<img src="docs/screens/charge_heat.png" width="256">
 
 The menu: four rows with their values, a scroll bar, `N/18` in the band; the item being edited has its value between
 ◂ ▸. The PD page shows the PD state, the CC line and its Type-C current, the contract and the dock's budget, the
@@ -166,7 +173,7 @@ address.
 
 ### What it does
 
-It does what the station does: the seven home screens laid out for a phone (swipe across the screen for the next one),
+It does what the station does: the eight home screens laid out for a phone (swipe across the screen for the next one),
 − and + for the working temperature, a button to turn the heat on and off, and the settings Work Temp, Boost Temp,
 Temp Unit, Temp Step and Screen, the iron's PD page and its version. The settings are kept in the browser and
 written to the iron at every link. What belongs to the station's own hardware is not there: the dock with its Idle Time, Idle Temp and Sleep Time, Preheat Temp,

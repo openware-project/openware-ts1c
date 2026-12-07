@@ -1,5 +1,5 @@
 /*
- * The station's seven home screens (fw/app/home_station.c) redrawn as SVG for a portrait phone: the same content, the
+ * The station's eight home screens (fw/app/home_station.c) redrawn as SVG for a portrait phone: the same content, the
  * panel's look (the yellow band, solid yellow with dark letters while READY, and the cyan body), laid out for a panel of
  * W x H instead of 128 x 64. What is shown comes from station.js view(); this module only draws it.
  */
@@ -71,10 +71,13 @@ function tipFill(st) {
     return offOrNolink(st) ? 'url(#dither)' : CYAN;
 }
 
-/* The status band: state icon and word, the supercapacitor's voltage and level, charging, the link. */
-function bandBasic(v, fg, bg) {
+const BAND_PX = 3;                      /* the band's icons, px a pixel */
+const BT_X = W - 10 - 5 * BAND_PX;      /* the band's Bluetooth rune */
+
+/* The status band's ends: the state icon and word on the left, the link on the right. */
+function bandEnds(v, fg, bg) {
     const { st } = v;
-    const px = 3;
+    const px = BAND_PX;
     const mid = BAND / 2;
     const ic = PHASE_ICON[st.ph];
     const out = [];
@@ -87,9 +90,18 @@ function bandBasic(v, fg, bg) {
         x += s.w + 9;
     }
     out.push(text(x, mid - capHeight(26) / 2, st.ph === 'off' && st.tipDc >= 500 ? 'OFF  HOT' : phaseText(st), 26, fg));
-    const btX = W - 10 - 5 * px;
+    out.push(...btRune(BT_X, mid - 4.5 * px, px, st.linked, fg, bg));
+    return out;
+}
 
-    out.push(...btRune(btX, mid - 4.5 * px, px, st.linked, fg, bg));
+/* The status band: state icon and word, the supercapacitor's voltage and level, charging, the link. */
+function bandBasic(v, fg, bg) {
+    const { st } = v;
+    const px = BAND_PX;
+    const mid = BAND / 2;
+    const btX = BT_X;
+    const out = bandEnds(v, fg, bg);
+
     if (st.linked) {
         const bx = btX - 12 - 13 * px;
         const volts = capVoltsText(st);
@@ -796,6 +808,73 @@ function trend(v, fg, bg) {
     return out;
 }
 
+/* ---- Charge: the supercapacitor's level as one big battery, the tip temperature large inside it ------------------ */
+
+const CHG_X0 = 8;                       /* the battery's body, its outline's middle */
+const CHG_X1 = W - 26;
+const CHG_Y0 = BAND + 18;
+const CHG_Y1 = H - 10;
+const CHG_LINE = 6;                     /* the outline */
+const CHG_IN = CHG_LINE + 6;            /* the inside the level lights, this far inside the outline's middle */
+const CHG_CELLS = 5;
+const CHG_SIZE = 120;                   /* the digits */
+
+/*
+ * The battery fills the panel under the band, lit in fifths by the level Power flow's supercap shows (cap5); the tip's
+ * digits stand in it, dark where it is lit. The band has the common phase word (OFF with the heat off, where Power flow
+ * says COLD or COOLING) and, as the band of Power flow, the charging bolt and the user's setpoint (OFF in its place with
+ * the heat off); no voltage and no small battery: the big one shows the level.
+ */
+function charge(v, fg, bg) {
+    const { st } = v;
+    const mid = BAND / 2;
+    const out = bandEnds(v, fg, bg);
+    const spRight = BT_X - 14;
+
+    if (v.charging) {
+        out.push(icon('bolt', spRight - 140, mid - 4 * BAND_PX, BAND_PX, fg));
+    }
+    if (showsOff(st)) {
+        out.push(offText(spRight, mid - capHeight(40) / 2, 40, 'end', fg));
+    } else {
+        out.push(...setpoint(spRight, mid - capHeight(40) / 2, 40, String(st.spShown), 'end', fg));
+    }
+    /* the body, dotted while the level is not known, and the terminal on the right */
+    const known = st.linked && st.scOk;
+    const cy = (CHG_Y0 + CHG_Y1) / 2;
+
+    out.push(rect(CHG_X0, CHG_Y0, CHG_X1 - CHG_X0, CHG_Y1 - CHG_Y0, {
+        rx: 8, fill: 'none', stroke: CYAN, 'stroke-width': CHG_LINE, 'stroke-dasharray': known ? null : '6 6',
+    }));
+    out.push(rect(CHG_X1 + CHG_LINE / 2 + 2, cy - 36, 12, 72, { fill: known ? CYAN : 'url(#dither)' }));
+    /* the tip and its unit centred on the inside; the level lit under them, the digits dark on it */
+    const ix0 = CHG_X0 + CHG_IN;
+    const ix1 = CHG_X1 - CHG_IN;
+    const iy0 = CHG_Y0 + CHG_IN;
+    const iy1 = CHG_Y1 - CHG_IN;
+    const tip = st.linked ? tipText(st) : '---';
+    const tw = textWidth(tip, CHG_SIZE);
+    const x = (ix0 + ix1 - (tw + 30 + textWidth(unitText(st), 44))) / 2;
+    const top = cy - capHeight(CHG_SIZE) / 2;
+    const unit = (fill) => [icon('deg', x + tw + 6, top, 4, fill), text(x + tw + 26, top, unitText(st), 44, fill)];
+    const lit = (st.linked ? v.cap5 : 0) * (ix1 - ix0) / CHG_CELLS;
+
+    out.push(text(x, top, tip, CHG_SIZE, tipFill(st)), ...unit(CYAN));
+    if (lit > 0) {
+        /* the dark copy where it is lit; the digits dimmed as the lit ones are */
+        const dark = text(x, top, tip, CHG_SIZE, DARK);
+
+        out.push(
+            el('clipPath', { id: 'charge-lit' }, [rect(ix0, iy0, lit, iy1 - iy0)]),
+            rect(ix0, iy0, lit, iy1 - iy0, { fill: CYAN }),
+            el('g', { 'clip-path': 'url(#charge-lit)' }, [
+                offOrNolink(st) ? el('g', { mask: 'url(#dither-mask)' }, [dark]) : dark, ...unit(DARK),
+            ]),
+        );
+    }
+    return out;
+}
+
 /* ---- the panel ---------------------------------------------------------------------------------------------------- */
 
 const SCREENS = {
@@ -806,6 +885,7 @@ const SCREENS = {
     [SCREEN.GRAPH]: graph,
     [SCREEN.SOURCES]: sources,
     [SCREEN.TREND]: trend,
+    [SCREEN.CHARGE]: charge,
 };
 
 /* Draws the home screen into svg from the view v (station.js view()). */

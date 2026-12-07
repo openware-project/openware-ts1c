@@ -125,7 +125,7 @@
   (`:SYST:KEY A|B[,<мс>]`, `:SYST:ENC <n>`, `:SYST:DOCK OUT|IN|AUTO`; `:HEAT ON|OFF`/`:HEAT?` — как A на главном экране, `ui_station_heat()`:
   ввод на станции, будит её; ON без связи — -221, запрещённое правилом No-PD Heat — -221 и `NO PD` на экране; `:SETT?`, `:SETT:<ИМЯ> <v>` и `:SETT:<ИМЯ>?` —
   настройки меню, `enum ui_set` в `ui_station.h`, имена WORK BOOST PREHEAT IDLETIME IDLETEMP SLEEPTIME UNIT STEP LIGHT SCREEN NOPD BEEPSTART
-  BEEPREADY BEEPLOW (°C, с, `C|F`, Screen числом 0–6, `ON|OFF`), диапазоны и правила меню, чего меню не поставит (время не кратно 30 с,
+  BEEPREADY BEEPLOW (°C, с, `C|F`, Screen числом 0–7, `ON|OFF`), диапазоны и правила меню, чего меню не поставит (время не кратно 30 с,
   Preheat выше Work) — -222, запись — как правка в меню (`ui_station_setting_set()`: сохранение, паяльнику, экран), станцию не будит, строка `usb:
   setting ИМЯ v`; `:SETT:RES` — пункт Reset; `:DISP:DATA?` — кадр `oled_fb` блоком BMP 128×64 1 бит (1086 байт, 0 тёмный, 1 горит, белый;
   ответ станции по обоим транспортам — `CMD_STATION_REPLY_SIZE`, нет места после блоков раньше в строке — -222); `:PD?` — поля `:PD?` паяльника из
@@ -339,7 +339,12 @@
   нагрева у самого узла, как ключ дока под ним, шевроны к жалу — одним участком после него; шевроны не огибают углы: провод
   USB-C поворачивает к узлу сплошной линией; шевроны сдвигаются раз в 250 мс), Dial (шкала 0–450 °C, вокруг числа 2 px гасятся, чтобы кольцо и треугольник уставки
   не налезали на цифры), Graph (график жала, уставки и мощности за 64 показания), Sources (Graph с бюджетом и гребёнкой мощности по
-  источнику), Trend (жало крупно и полоса за 128 показаний); какой показан — пункт меню Screen (`station_settings.screen`).
+  источнику), Trend (жало крупно и полоса за 128 показаний), Charge (решение — `docs/SPEC.md` «Экран заряда», макета нет: ионистор —
+  одна батарея на все голубые строки (корпус 0–122 × 18–63, рамка 2 px, клемма справа), залитая пятыми по `cap_level()` из 5, как
+  ионистор Power flow; внутри по центру жало шрифтом HERO с °C или °F, залитое рисуется XOR поверх цифр — цифры тёмные на залитом;
+  рамка точками, пока уровень не известен (нет связи, SC_OK = 0); в полосе слово фазы, общее с другими экранами (при выключенном
+  нагреве `OFF`, где Power flow пишет COLD или COOLING), молния заряда и уставка пользователя (`OFF`, `NO PD` на её месте), как в полосе
+  Power flow, без напряжения и малой батареи); какой показан — пункт меню Screen (`station_settings.screen`).
   Фазы: нет связи, выкл, док, IDLE (покой на USB вне дока: REG_SRC usb или to-usb, датчик станции и контакты того же чтения — вне дока), нагрев, остывание,
   готов; DOCK и IDLE — с уставкой в силе (REG_SP_C; пока reg не запустился и слово 0, а нагрев включён, — уставка
   пользователя); в фазе «готов» строки 0–15 инвертированы (сплошная жёлтая полоса с тёмными буквами), пока жало на уставке. При выключенном нагреве на месте OFF
@@ -361,7 +366,7 @@
   ток договора − 200 мА (`pd_usb_limit_ma()` в `pd.h`, её же зовёт `charge.c`). Всё в целых: температура в 0.1 °C, напряжение
   в мВ, ток в мА, мощность в 0.1 Вт, координаты графиков `(t − lo) × h / (hi − lo)`; время ионистора (750 F, 2.6–4.1 V,
   преобразователь 90 %) — только при энергии больше 0. В °F — только числа жала и уставки, графики и шкала Dial в °C. Кадр
-  вместе с выводом на экран (~1.7 мс), худшее на станции: Classic 9 мс, Budget 13, Power flow 10, Dial 17, Graph 9, Sources 10, Trend 10, меню 9
+  вместе с выводом на экран (~1.7 мс), худшее на станции: Classic 9 мс, Budget 13, Power flow 10, Dial 17, Graph 9, Sources 10, Trend 10, Charge 17, меню 9
 - `fw/app/ui_station.c` (только станция) — управление и меню: энкодер (PA5/PA6) меняет уставку (Work Temp) на Temp Step в
   выбранной единице; если паяльник греет, при каждом щелчке станция пишет её паяльнику
   (`ble_station_set_temperature`); при выключенном нагреве главный экран 2 с после щелчка показывает уставку на месте OFF;
@@ -381,13 +386,13 @@
   паяльника в `heat.c`; считаются нажатия вывода и `:SYST:KEY B,<мс>`, короткое `:SYST:KEY B` идёт мимо опроса), — «Long press B to disconnect» стока:
   `b_released()` отпускает своего паяльника или берёт обратно (`pair_station_release()`); нажатия при этом делают своё (первое B открывает меню
   сразу), после третьего — главный экран; без своего паяльника серия ничего не делает. B — меню: пункты стока
-  V1.60 без Language и «Long press B to disconnect» (он — три нажатия B), с Idle Temp вместо Sleep Temp, с пунктами Boost Temp, Screen, No-PD Heat, Beep Start, Beep Ready, Beep Low, PD и Mobile app: Work Temp, Boost Temp, Preheat Temp, Idle Time, Idle Temp, Sleep Time, Temp Unit, Temp Step, Back Light, Screen (Classic, Budget, Power flow, Dial, Graph, Sources, Trend), No-PD Heat (Off, On; Off по умолчанию), Beep Start, Beep Ready, Beep Low (Off, On; On по умолчанию, энкодер + это On), PD, Versions, Mobile app, Reset (No/Yes: энкодер + это Yes; выход из правки на Yes — `settings_station_reset()`, все настройки по умолчанию и паяльник забыт, станция рвёт с ним связь и ждёт паяльник в доке, меню уходит на главный экран, и там 2 с модальное окно `Settings` / `reset`: весь экран под ним притушен (`oled_dither`), рамка с тенью по центру (`draw_reset_note()`, `RESET_*`); таймаут меню правку на Yes отменяет); навигация своя (`menu_edit`): B с
+  V1.60 без Language и «Long press B to disconnect» (он — три нажатия B), с Idle Temp вместо Sleep Temp, с пунктами Boost Temp, Screen, No-PD Heat, Beep Start, Beep Ready, Beep Low, PD и Mobile app: Work Temp, Boost Temp, Preheat Temp, Idle Time, Idle Temp, Sleep Time, Temp Unit, Temp Step, Back Light, Screen (Classic, Budget, Power flow, Dial, Graph, Sources, Trend, Charge), No-PD Heat (Off, On; Off по умолчанию), Beep Start, Beep Ready, Beep Low (Off, On; On по умолчанию, энкодер + это On), PD, Versions, Mobile app, Reset (No/Yes: энкодер + это Yes; выход из правки на Yes — `settings_station_reset()`, все настройки по умолчанию и паяльник забыт, станция рвёт с ним связь и ждёт паяльник в доке, меню уходит на главный экран, и там 2 с модальное окно `Settings` / `reset`: весь экран под ним притушен (`oled_dither`), рамка с тенью по центру (`draw_reset_note()`, `RESET_*`); таймаут меню правку на Yes отменяет); навигация своя (`menu_edit`): B с
   главного экрана — список на первом пункте; в списке энкодер двигает выбор (упирается в края), A — правка выбранного, B —
   домой; в правке энкодер меняет значение сразу, A или B — обратно в список; на Versions, PD и Mobile app A показывает страницу; 10 с без
   ввода — домой (кроме страницы Mobile app). Температуры 100–400 °C (212–752 °F): Preheat ≤ Work (повышение упирается в Work,
   понижение Work тянет Preheat вниз); Boost Temp и Idle Temp сами по себе: не упираются в другие и не тянут их; в °F энкодер шагает копию в °F у каждой температуры (`temp_f`), паяльнику и флешу идёт °C.
   Idle Time и Sleep Time — время в доке до Idle Temp и до сна, 30–2400 с (шаг 30, показ м:сс), паяльнику не уходят, Temp Unit: + это °C, − это °F, Temp Step 1–25, Back Light
-  1–10 (контраст = значение × 25, применяется при старте и сразу), Screen 0–6, No-PD Heat: энкодер + это On, − это Off (паяльнику не уходит). PD: страница шрифтом `font_x5x7`, 6 строк по 8 px с 16-й,
+  1–10 (контраст = значение × 25, применяется при старте и сразу), Screen 0–7, No-PD Heat: энкодер + это On, − это Off (паяльнику не уходит). PD: страница шрифтом `font_x5x7`, 6 строк по 8 px с 16-й,
   два вида — станции (`pd_status_get()`) и паяльника (снимок `:PD?` из связи; без связи `NO LINK`, без снимка `NO DATA`; `V CHANGE` и `5V ONLY` в снимке нет, бюджет — `in`, предел входа USB-C паяльника), энкодер + это паяльник, − станция, открывается на станции, в жёлтой полосе вместо `SETTINGS` — `STATION PD` или `IRON PD`; перерисовка раз в 250 мс, пока открыта: состояние (NO CHIP, NO SOURCE, NO PD, WAIT CAPS, NEGOTIATING, READY) и справа CC с током Type-C (`CC2 1.5A`; BC_LVL 1 — `USB`);
   контракт В/А и `dock` бюджет дока (без контракта, пока идут переговоры, — запрос `req 12V 3A`); в строке состояния слева вместо него `V CHANGE`, пока идёт смена
   напряжения, справа перед CC версия PD из caps (`PD3`); PDO источника по несколько в строке (фиксированный `9V 3A`, PPS `PPS 3.3-21V 3A`, остальные `BAT`, `VAR`, `AVS`), не больше
@@ -411,7 +416,7 @@
 - `fw/app/settings_station.c` (только станция) — настройки меню: запись из 28 байт (26 байт полей — 17 байт настроек, адрес своего паяльника `iron_addr`, 6 байт, и `beep_start`, `beep_ready`, `beep_low` — и CRC-16/AUG-CCITT над ними: 0x1021, начальное 0x1D0F) в странице DataFlash
   0x3E800 (библиотека BLE работает с SNVAddr 0, страница свободна); не годится запись (стёртая, CRC, диапазоны) — значения по
   умолчанию (Work 300, Boost 400, Preheat 250, Idle Time 600, Idle Temp 150, Sleep Time 1800, °C, Step 1, Back Light 5, Screen Power flow, No-PD Heat Off, паяльника нет, Beep Start, Beep Ready, Beep Low On;
-  Screen годен меньше 7, No-PD Heat и Beep — 0 или 1). Сохранение
+  Screen годен меньше 8, No-PD Heat и Beep — 0 или 1). Сохранение
   через 3 с после последнего изменения: стереть страницу, записать, прочитать обратно; строки лога `settings: loaded`,
   `no valid record, defaults`, `reset to defaults`, `saved`, `save failed`. Связь Bluetooth сохранение не рвёт (проверено на связи без чтения телеметрии и трижды подряд с чтением)
   Код IronOS (GPL-3.0) не брать: прошивка собирается с закрытой библиотекой WCH; можно чистой комнатой — IronOS читает
@@ -581,7 +586,8 @@
   родного файла (и склеивает несколько); `tools/mkfont.py`, `tools/mkdial.py`, `tools/mklogo.py`, `tools/mkqr.py` — генераторы `fonts.c`, `dial_ring.h`, `logo.c` и `qr.c` (`make fonts`; `mkqr.py` нужен `segno`); `tools/screens.py` и
   `tools/screens/harness.c` — экраны станции на компьютере (`make screens`): код отрисовки прошивки (`ui_station.c`,
   `home_station.c`, `oled.c`, `fonts.c`), собранный хостовым `cc`, рисует все главные экраны в тестовых состояниях (телеметрия из
-  прогона паяльника `tools/screens/bench.log`), меню, стартовый экран (`logo.png`) и экран без своего паяльника (`noiron.png`, `noiron_wait.png` со значком ожидания, `reset.png` с окном после Reset; аргументы харнесса `noiron`, `noiron-wait`, `reset`), главные экраны с отпущенным паяльником
+  прогона паяльника `tools/screens/bench.log`), Charge — ещё в своих (`CHARGE_STATES`: остывание, ионистор 2.95 V и 4.1 V, °F;
+  Temp Unit — последнее число первой строки кадра), меню, стартовый экран (`logo.png`) и экран без своего паяльника (`noiron.png`, `noiron_wait.png` со значком ожидания, `reset.png` с окном после Reset; аргументы харнесса `noiron`, `noiron-wait`, `reset`), главные экраны с отпущенным паяльником
   (`*_released.png`) в `build/screens/` в цветах панели; `tools/btlog.py [--board station|iron]` с `--connect` (`make log-bt`) —
   клиент сервиса лога приложения на bleak (на ВМ стенда — из её `.venv`, на этом компьютере нужен python3 с bleak): находит плату по имени
   (`TS1C-` паяльник, `TS1CS-` станция; `--address` — по адресу, который даёт bleak: MAC, на macOS — UUID), подключается, включает

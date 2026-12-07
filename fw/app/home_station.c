@@ -1,5 +1,5 @@
 /*
- * The station's home screens, see home_station.h: seven layouts of the iron's telemetry, drawn with oled.c in the fonts
+ * The station's home screens, see home_station.h: eight layouts of the iron's telemetry, drawn with oled.c in the fonts
  * of fonts.c. Everything is integer: temperatures in 0.1 deg C, voltages in mV, currents in mA, power in 0.1 W.
  *
  * What each input can give, the supercapacitor's power and the time left are derived from the telemetry and the iron's PD
@@ -63,7 +63,7 @@ _Static_assert(SCREEN_COUNT == SET_SCREEN_COUNT, "the Screen item picks one of t
 #define TINY            (&font_x5x7)
 
 const char *const home_station_names[SCREEN_COUNT] = {
-    "Classic", "Budget", "Power flow", "Dial", "Graph", "Sources", "Trend"
+    "Classic", "Budget", "Power flow", "Dial", "Graph", "Sources", "Trend", "Charge"
 };
 
 /* ---- the history of the readings ---------------------------------------------------------------------------------- */
@@ -656,8 +656,8 @@ static void seg_bar(int x0, int x1, int y0, int y1, int num, int den, int seg, i
     }
 }
 
-/* The status band (rows 0..15, centred on row 8): state icon and word, supercapacitor voltage and level, charging, link. */
-static void band_basic(const struct st *st)
+/* The status band's ends (rows 0..15, centred on row 8): the state icon and word on the left, the link on the right. */
+static void band_ends(const struct st *st)
 {
     const struct oled_icon *ic = phase_icon(st->ph);
     char s[16];
@@ -674,6 +674,14 @@ static void band_basic(const struct st *st)
     }
     oled_text(SMALL, x, 4, s, OLED_LEFT, OLED_TOP_CAP);
     bt(122, 3, st->linked);
+}
+
+/* The status band: state icon and word, supercapacitor voltage and level, charging, link. */
+static void band_basic(const struct st *st)
+{
+    char s[16];
+
+    band_ends(st);
     if (st->linked) {
         battery(104, 4, cap_level(st, 3));
         if (st->sc_ok) {
@@ -1535,6 +1543,69 @@ static void home_dial(const struct st *st)
     }
 }
 
+/* ---- Charge: the supercapacitor's level as one big battery, the tip temperature large inside it ------------------- */
+/*
+ * For reading across the bench: the battery fills the cyan rows, lit in fifths by the level Power flow's supercap shows
+ * (cap_level() of 5); the tip's digits stand in it, dark where it is lit. The band has the common phase word (OFF with
+ * the heat off, where Power flow says COLD or COOLING) and, as the band of Power flow, the charging bolt and the user's
+ * setpoint (OFF in its place with the heat off); no voltage and no small battery: the big one shows the level.
+ */
+
+#define CHG_X1          122             /* the battery's body: columns 0..CHG_X1, rows CHG_Y0..63, a 2 px outline */
+#define CHG_Y0          18
+#define CHG_IN_X0       4               /* the inside the level lights, 2 px clear of the outline: 5 x 23 columns */
+#define CHG_IN_X1       118
+#define CHG_IN_Y0       22
+#define CHG_IN_Y1       59
+#define CHG_CELLS       5
+
+static void home_charge(const struct st *st)
+{
+    const int y = 26;                   /* the digits' top: centred on the inside, rows 26..55 */
+    const char *u = unit(st);
+    char s[16];
+
+    band_ends(st);
+    if (charging(st)) {
+        oled_bitmap(76, 4, &icon_bolt, OLED_FILL);
+    }
+    if (shows_off(st)) {
+        off_text(st, MID, 117, 3, OLED_RIGHT);
+    } else {
+        put_int(s, st->sp_shown);
+        oled_text(MID, 117, 3, s, OLED_RIGHT, OLED_TOP_DIGIT);
+        oled_bitmap(117 - oled_text_width(MID, s) - 5, 5, &icon_arrow_r, OLED_FILL);
+    }
+    /* the body, dotted while the level is not known, a 1 px corner cut off it, and the terminal on the right */
+    oled_dotted = !st->linked || !st->sc_ok;
+    oled_rrect(0, CHG_Y0, CHG_X1, 63);
+    oled_rect(1, CHG_Y0 + 1, CHG_X1 - 1, 62, OLED_STROKE);
+    oled_rect(CHG_X1 + 1, 32, CHG_X1 + 4, 49, OLED_FILL);
+    oled_dotted = false;
+    /* the tip and its unit centred on the inside, the digits dimmed as Classic's */
+    if (st->linked) {
+        put_tip(s, st);
+    } else {
+        put_str(s, "---");
+    }
+    int w = oled_text_width(HERO, s);
+    int x = (CHG_IN_X0 + CHG_IN_X1 + 1 - (w + 8 + oled_text_width(MID, u))) / 2;
+
+    oled_text(HERO, x, y, s, OLED_LEFT, OLED_TOP_DIGIT);
+    if (off_or_nolink(st)) {
+        oled_dither(x, y, x + w, y + 29);
+    }
+    oled_bitmap(x + w + 3, y, &icon_deg4, OLED_FILL);
+    oled_text(MID, x + w + 8, y, u, OLED_LEFT, OLED_TOP_CAP);
+    /* the level: what is drawn inside turns over, so the digits stay readable on it */
+    int n = st->linked ? cap_level(st, CHG_CELLS) : 0;
+    int lit_to = CHG_IN_X0 + n * (CHG_IN_X1 - CHG_IN_X0 + 1) / CHG_CELLS - 1;
+
+    if (n > 0) {
+        oled_rect(CHG_IN_X0, CHG_IN_Y0, lit_to, CHG_IN_Y1, OLED_XOR);
+    }
+}
+
 /* ---- the screen --------------------------------------------------------------------------------------------------- */
 
 bool home_station_animated(const struct station_link *link)
@@ -1566,6 +1637,9 @@ void home_station_draw(const struct station_link *link, bool heat_on, int sp_sho
         break;
     case SCREEN_TREND:
         home_trend(&st);
+        break;
+    case SCREEN_CHARGE:
+        home_charge(&st);
         break;
     default:
         home_flow(&st, anim);
