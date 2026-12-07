@@ -306,6 +306,14 @@ Service and stream their log, and the station polls the iron with those commands
   stopped) and the power hold of a link belong to the control link alone: a log client changes nothing of the iron's
   behaviour. No pairing, no bonds in flash. Every control link starts with an empty line, no replies waiting and an
   empty error queue.
+
+  Known issue: while the station is linked to its iron, a connection to the station fails in some tries (on the bench 2
+  to 6 of 8 from a Mac, whose link runs at 30 ms): the station loses a request of the client's service discovery or its
+  write of a CCCD, and the client gives the link up (a Mac after 30 s); now and then the station's link to its iron ends
+  by its supervision timeout too and comes back within seconds. The library meanwhile reports missed events of its link
+  as central (its status callback, code 6); a larger heap, more buffers, other intervals, the default receive window and
+  one packet an event changed nothing. A client tries again (`make log-bt` does); with no client on the station none of
+  this happens.
 - The commands: `fw/common/scpi.c` splits and runs the lines, `fw/app/cmd_iron.c` holds the iron's table (its USB
   port takes the same, and the commands of "Text commands" above are in it as well), `fw/app/cmd_station.c` the
   station's (the same as its USB port's, with a reply as long, so `:DISP:DATA?` comes whole), and `fw/app/protocol.h`
