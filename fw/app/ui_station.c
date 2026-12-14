@@ -46,10 +46,13 @@
  * The Mobile app page is the whole screen: the QR code of the phone app's address (qr.c) on the left, the title and a hint
  * on the right; it stays until A or B, so that there is time to aim the phone.
  *
- * In the dock the station counts from the docking and again from every input at it: after Idle Time it sends the iron
- * Idle Temp in place of Preheat Temp when it is lower, after Sleep Time it sleeps: the heat off, the display off and the
- * sleep in the dock word, so the iron's LED goes out. Asleep, a press or a click only wakes it; the lift wakes it and,
- * as always, turns the heat on.
+ * The station counts from the docking, the lift and every input at it, and out of the dock also from the moment the iron
+ * stops heating: the count does not run out of the dock while the iron heats there. In the dock, after Idle Time it
+ * sends the iron Idle Temp in place of Preheat Temp when it is lower. After Sleep Time, in the dock or out of it, it
+ * sleeps: the heat off, the display off and the sleep in the dock word, so the iron's LED goes out. Asleep, a press or a
+ * click only wakes it; the docking wakes it, the lift wakes it and, as always, turns the heat on; an iron heating out of
+ * the dock wakes it too (one that comes back into the link heating: with the link up its button leaves the heat to the
+ * station).
  */
 
 #if defined(BOARD_STATION)
@@ -134,9 +137,9 @@ static bool show_reset;                 /* after Reset: the home screen shows "S
 static uint32_t reset_until;
 static uint32_t anim_at;                /* the next redraw tick */
 static bool logo_on;                    /* the start screen is up, from ui_station_init() until LOGO_MS */
-static uint32_t dock_since_ms;          /* SysTick ms of the docking or of the last input at the station while docked: the count of Idle Time and Sleep Time */
+static uint32_t count_since_ms;         /* SysTick ms the count of Idle Time and Sleep Time runs from (count_restart()) */
 static bool dock_idle;                  /* docked and Idle Time is up, asleep too: the iron holds Idle Temp if it is the lower */
-static bool asleep;                     /* docked and Sleep Time is up: the heat and the display are off, until an input or the lift */
+static bool asleep;                     /* Sleep Time is up: the heat and the display are off, until an input, the docking, the lift or the heat */
 static bool input_seen;                 /* an input at the station since the last poll */
 
 /* The first TEMP_CHAIN temperatures, in this order, are each at most the one before; Boost and Idle stand apart from them. */
@@ -966,7 +969,7 @@ static void menu_input(uint32_t now)
     redraw = true;
 }
 
-/* An input at the station: while the station sleeps it only wakes it, and true is returned; the dock count starts again in ui_station_poll(). */
+/* An input at the station: while the station sleeps it only wakes it, and true is returned; the count starts again in ui_station_poll(). */
 static bool input_wakes(void)
 {
     input_seen = true;
@@ -1217,13 +1220,13 @@ void ui_station_init(void)
     }
 }
 
-/* The dock count starts at now_ms; Idle Time's Idle Temp and the sleep end, the iron and the display are told. */
-static void dock_count_restart(uint32_t now_ms)
+/* The count starts at now_ms; Idle Time's Idle Temp and the sleep end, the iron and the display are told. */
+static void count_restart(uint32_t now_ms)
 {
     bool was_idle = dock_idle;
     bool was_asleep = asleep;
 
-    dock_since_ms = now_ms;
+    count_since_ms = now_ms;
     dock_idle = false;
     asleep = false;
     if (was_asleep) {
@@ -1237,22 +1240,23 @@ static void dock_count_restart(uint32_t now_ms)
     }
 }
 
-/* Idle Time and Sleep Time in the dock: after Idle Time Idle Temp goes to the iron, after Sleep Time the heat and the display go off. */
-static void dock_timers_poll(const struct station_link *link, uint32_t now_ms)
+/* Idle Time in the dock sends the iron Idle Temp; Sleep Time, in the dock or out of it, turns the heat and the display off. */
+static void idle_timers_poll(const struct station_link *link, uint32_t now_ms)
 {
-    uint32_t held = now_ms - dock_since_ms;
+    uint32_t held = now_ms - count_since_ms;
 
-    if (!iron_docked || asleep) {
+    if (asleep) {
         return;
     }
-    if (!dock_idle && held >= (uint32_t)station_settings.idle_s * 1000u) {
+    if (iron_docked && !dock_idle && held >= (uint32_t)station_settings.idle_s * 1000u) {
         dock_idle = true;
         log_printf("ui: %lus in the dock, Idle Temp %u C\n", (unsigned long)(held / 1000u), (unsigned)station_settings.idle_c);
         ble_station_send_settings();
     }
     if (held >= (uint32_t)station_settings.sleep_s * 1000u) {
         asleep = true;
-        log_printf("ui: %lus in the dock, asleep\n", (unsigned long)(held / 1000u));
+        log_printf("ui: %lus %s, asleep\n", (unsigned long)(held / 1000u),
+                   iron_docked ? "in the dock" : "out of the dock without heat");
         if (heat_on(link)) {
             heat_write(0);
         }
@@ -1322,8 +1326,9 @@ void ui_station_poll(uint32_t now_ms)
     keys_poll(now);
     bool moved = dock_station_iron_in() != iron_docked;
 
-    if (input_seen || moved) {
-        dock_count_restart(now_ms);                 /* an input, the docking or the lift: the dock count starts again, the sleep ends */
+    /* an input, the docking, the lift, or the heat out of the dock: the count starts again, the sleep ends */
+    if (input_seen || moved || (!dock_station_iron_in() && heat_on(link))) {
+        count_restart(now_ms);
         input_seen = false;
     }
     if (moved) {
@@ -1335,7 +1340,7 @@ void ui_station_poll(uint32_t now_ms)
     }
     iron_docked = dock_station_iron_in();
     iron_ours_docked = pair_station_docked();
-    dock_timers_poll(link, now_ms);
+    idle_timers_poll(link, now_ms);
     if (!pair_station_paired()) {
         pair_wait = true;                           /* a pairing now ends in the dock, held until the iron's reading */
     } else if (link->linked || !pair_station_docked()) {
@@ -1515,7 +1520,7 @@ bool ui_station_heat(bool on)
 {
     const struct station_link *link = ble_station_link();
 
-    input_seen = true;                              /* as a press: the dock count starts again, a sleep ends */
+    input_seen = true;                              /* as a press: the count starts again, a sleep ends */
     if (on == heat_on(link)) {
         return true;
     }

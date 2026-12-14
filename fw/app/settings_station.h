@@ -30,7 +30,7 @@ struct station_settings {
     uint16_t preheat_c;         /* Preheat Temp, <= work_c */
     uint16_t idle_s;            /* Idle Time: how long in the dock, from the docking or the last input, to Idle Temp */
     uint16_t idle_c;            /* Idle Temp: what the iron holds in the dock after Idle Time, if lower than Preheat Temp */
-    uint16_t sleep_s;           /* Sleep Time: how long in the dock, counted as Idle Time, to the sleep of the station and the iron's LED */
+    uint16_t sleep_s;           /* Sleep Time: how long in the dock, or out of it without heat, to the sleep of the station and the iron's LED */
     uint8_t fahrenheit;         /* Temp Unit: 1 = deg F; the temperatures above stay in deg C */
     uint8_t step;               /* Temp Step, in the shown unit */
     uint8_t backlight;          /* Back Light: the display contrast is 25 times this */

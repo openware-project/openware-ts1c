@@ -69,9 +69,9 @@ bool ui_station_heat(bool on);
 bool ui_station_heat_on(void);
 
 /*
- * The station sleeps: the iron has stood in the dock for Sleep Time with no input at the station. The heat is off, the
- * display is off, the dock word tells the iron to put its LED out. Any input at the station or taking the iron out of
- * the dock wakes it.
+ * The station sleeps: for Sleep Time the iron has stood in the dock, or been out of it without heating, with no input
+ * at the station. The heat is off, the display is off, the dock word tells the iron to put its LED out. Any input at
+ * the station, putting the iron in the dock or taking it out, or the iron heating out of the dock wakes it.
  */
 bool ui_station_asleep(void);
 

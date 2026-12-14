@@ -391,7 +391,7 @@
   домой; в правке энкодер меняет значение сразу, A или B — обратно в список; на Versions, PD и Mobile app A показывает страницу; 10 с без
   ввода — домой (кроме страницы Mobile app). Температуры 100–400 °C (212–752 °F): Preheat ≤ Work (повышение упирается в Work,
   понижение Work тянет Preheat вниз); Boost Temp и Idle Temp сами по себе: не упираются в другие и не тянут их; в °F энкодер шагает копию в °F у каждой температуры (`temp_f`), паяльнику и флешу идёт °C.
-  Idle Time и Sleep Time — время в доке до Idle Temp и до сна, 30–2400 с (шаг 30, показ м:сс), паяльнику не уходят, Temp Unit: + это °C, − это °F, Temp Step 1–25, Back Light
+  Idle Time — время в доке до Idle Temp, Sleep Time — в доке или вне его без нагрева до сна, 30–2400 с (шаг 30, показ м:сс), паяльнику не уходят, Temp Unit: + это °C, − это °F, Temp Step 1–25, Back Light
   1–10 (контраст = значение × 25, применяется при старте и сразу), Screen 0–7, No-PD Heat: энкодер + это On, − это Off (паяльнику не уходит). PD: страница шрифтом `font_x5x7`, 6 строк по 8 px с 16-й,
   два вида — станции (`pd_status_get()`) и паяльника (снимок `:PD?` из связи; без связи `NO LINK`, без снимка `NO DATA`; `V CHANGE` и `5V ONLY` в снимке нет, бюджет — `in`, предел входа USB-C паяльника), энкодер + это паяльник, − станция, открывается на станции, в жёлтой полосе вместо `SETTINGS` — `STATION PD` или `IRON PD`; перерисовка раз в 250 мс, пока открыта: состояние (NO CHIP, NO SOURCE, NO PD, WAIT CAPS, NEGOTIATING, READY) и справа CC с током Type-C (`CC2 1.5A`; BC_LVL 1 — `USB`);
   контракт В/А и `dock` бюджет дока (без контракта, пока идут переговоры, — запрос `req 12V 3A`); в строке состояния слева вместо него `V CHANGE`, пока идёт смена
@@ -406,12 +406,15 @@
   новом чтении телеметрии, вводе, сохранении и раз в 250 мс, пока главный экран меняется сам (Power flow со связью); команды `:SYST:ENC <n>` и `:SYST:KEY A|B[,<мс>]` (`cmd_station.c`, `ui_station_encoder()`, `ui_station_key()`) подставляют щелчки, нажатия и удержания (`ts1c.py input enc+N|enc-N|a|b|a-holdN|b-holdN`, N — мс; удержание идёт
   через опрос кнопок, как вывод). Для текстовых команд — `ui_station_setting()`, `ui_station_setting_set()` (те же последствия, что у
   правки в меню, `setting_changed()`), `ui_station_settings_reset()` (`factory_reset()`), `ui_station_heat()`, `ui_station_heat_on()`.
-  Таймеры в доке (`dock_timers_poll()`, решения — `docs/SPEC.md` «Таймеры в доке и сон»): отсчёт (`dock_since_ms`) — с постановки
-  в док по датчику станции и заново после любого ввода на станции, в том числе подставленного `:SYST:KEY` и `:SYST:ENC` и команды `:HEAT`; через Idle Time —
+  Таймеры сна (`idle_timers_poll()`, решения — `docs/SPEC.md` «Таймеры в доке и сон» и «Сон станции с пустым доком»): отсчёт
+  (`count_since_ms`, `count_restart()`) — с постановки в док и снятия по датчику станции и заново после любого ввода на станции, в том числе подставленного
+  `:SYST:KEY` и `:SYST:ENC` и команды `:HEAT`, а вне дока — и в каждом проходе, пока паяльник греет (`heat_on()`), то есть с конца
+  нагрева или обрыва связи; в доке через Idle Time —
   `dock_idle`: станция пишет паяльнику настройки с пределом подогрева min(Preheat, Idle Temp) (`ui_station_dock_idle()` в
-  `ble_station.c`), строка `ui: Ns in the dock, Idle Temp N C`; через Sleep Time — `asleep`: нагрев выключен (`:TEMP 0`),
-  экран погашен (`oled_display(false)`), в слово дока уходит сон (`ui_station_asleep()`), строка `ui: Ns in the dock, asleep`. Во сне
-  щелчок или нажатие только будит (`input_wakes()`), снятие будит и, как всегда, включает нагрев; строка `ui: awake`, после Idle Temp
+  `ble_station.c`), строка `ui: Ns in the dock, Idle Temp N C`; через Sleep Time в доке или вне его — `asleep`: нагрев выключен (`:TEMP 0`),
+  экран погашен (`oled_display(false)`), в слово дока уходит сон (`ui_station_asleep()`), строка `ui: Ns in the dock, asleep` или
+  `ui: Ns out of the dock without heat, asleep`. Во сне щелчок или нажатие только будит (`input_wakes()`), постановка в док будит,
+  снятие будит и, как всегда, включает нагрев; будит и паяльник, который греет вне дока (вернулся на связь нагретым); строка `ui: awake`, после Idle Temp
   паяльнику снова уходит Preheat. Время до выключения паяльника вне дока станция пишет постоянным: 2400 с (`IRON_OFF_S` в `ble_station.c`)
 - `fw/app/settings_station.c` (только станция) — настройки меню: запись из 28 байт (26 байт полей — 17 байт настроек, адрес своего паяльника `iron_addr`, 6 байт, и `beep_start`, `beep_ready`, `beep_low` — и CRC-16/AUG-CCITT над ними: 0x1021, начальное 0x1D0F) в странице DataFlash
   0x3E800 (библиотека BLE работает с SNVAddr 0, страница свободна); не годится запись (стёртая, CRC, диапазоны) — значения по
@@ -545,7 +548,7 @@
   через 0,25 с после ответа, сразу при ожидающей записи, но не пока пишется прошлая; ответ не пришёл за 2 с или не отвечает на строку —
   записи ждут снова; строка не ушла — следующая через 0,25 с),
   `station.js` — логика `home_station.c` и `ui_station.c` без рисования, `settings.js` — настройки в localStorage (без Preheat, Back
-  Light, No-PD Heat, дока с его Idle Time, Idle Temp и Sleep Time и PD станции; время до выключения паяльника — постоянные 2400 с,
+  Light, No-PD Heat, дока с его Idle Time и Idle Temp, Sleep Time станции и PD станции; время до выключения паяльника — постоянные 2400 с,
   как у станции, `IRON_OFF_S` в `link.js`), `ui/` — экраны в SVG, `fake.js` — поддельный паяльник `?demo=heat|off|hold|boost|idle|dock|charge|nolink`.
   `make web` — http://localhost:8000; на GitHub Pages (https://openware-project.github.io/openware-ts1c/) его выкладывает `.github/workflows/pages.yml` при пуше в main. Проверка на живом
   паяльнике — Pixel 3 из Netmap (adb 10.31.41.11:5555): `adb reverse tcp:8000 tcp:8000`, Chrome на телефоне по http://localhost:8000,

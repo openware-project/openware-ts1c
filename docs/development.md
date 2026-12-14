@@ -207,8 +207,9 @@ transport (`usb: heat on`, `usb: setting WORK 290`, `usb: settings reset`):
   `SCREEN` 0-7 in the menu's order, `NOPD` and the beeps `ON|OFF`; a value the menu could not set gives -222: outside
   its range, a time not a multiple of 30 s, Preheat Temp above Work Temp (Work Temp below Preheat Temp pulls it down,
   as the menu does). A write acts as a turn in the menu: saved 3 s after, the iron sent the new settings or target, the
-  screen redrawn; but it is no input at the station: it does not wake it, and the count in the dock goes on, so an
-  Idle Time or Sleep Time below the time already in the dock takes effect at once. `:SETT:RES`: the Reset item (the defaults, the paired iron forgotten).
+  screen redrawn; but it is no input at the station: it does not wake it, and the count goes on (in the dock, or out
+  of it while the iron does not heat), so an Idle Time below the time already in the dock, or a Sleep Time below the
+  time counted, takes effect at once. `:SETT:RES`: the Reset item (the defaults, the paired iron forgotten).
 - `:DISP:DATA?`: the frame last drawn as a block of a 1-bit BMP, 128×64, 1086 bytes, lit pixels white (also while the
   station sleeps with the panel off) (-222 when the line's
   reply has no room left for it).
@@ -410,10 +411,14 @@ Service and stream their log, and the station polls the iron with those commands
   encoder turns the home screen makes none (those before the turn are undone).
   Neither turns the heat on while neither the station's USB-C source nor the iron's (its telemetry, while linked) can
   give more than 5 V by PD and the No-PD Heat item is Off: the home screen shows `NO PD` for 2 s where it shows `OFF`.
-  In the dock the station counts from the docking and again from every input at it: after Idle Time it sends the iron
-  Idle Temp in place of Preheat Temp when it is lower (`ui: Ns in the dock, Idle Temp N C`), after Sleep Time it sleeps:
-  the heat off, the display off and the iron's tail LED off (`ui: Ns in the dock, asleep`). Asleep, a press or a turn
-  only wakes it (`ui: awake`); taking the iron out of the dock wakes it and turns the heat on.
+  The station counts from the docking, the lift and every input at it, and out of the dock also from the moment the iron
+  stops heating (the link lost or the heat off): out of the dock the count does not run while the iron heats. In the
+  dock, after Idle Time it sends the iron Idle Temp in place of Preheat Temp when it is lower
+  (`ui: Ns in the dock, Idle Temp N C`); after Sleep Time, in the dock or out of it, it sleeps: the heat off, the
+  display off and the iron's tail LED off while it is linked (`ui: Ns in the dock, asleep`,
+  `ui: Ns out of the dock without heat, asleep`).
+  Asleep, a press or a turn only wakes it (`ui: awake`); putting the iron in the dock wakes it, taking it out wakes it
+  and turns the heat on, and an iron heating out of the dock (back into the link heating) wakes it too.
   At home, while B is held, the encoder goes round the home screens (saved as the Screen item is) and leaves the
   target alone; that B's release opens no menu.
   Three short presses of B in a row (each shorter than 525 ms and acting as a press: a hold that steps the target, a
@@ -422,7 +427,7 @@ Service and stream their log, and the station polls the iron with those commands
   they always do, and the home screen shows after them.
   B opens the menu with the stock station's items (V1.60) without Language and the long press of B that disconnects
   (three presses of B above do it), with Boost Temp,
-  Screen, No-PD Heat, Beep Start, Beep Ready, Beep Low, PD, Mobile app and Reset items: Work Temp, Boost Temp, Preheat Temp, Idle Time (the time in the dock to Idle Temp, 30-2400 s), Idle Temp (held in the dock after Idle Time when lower than Preheat Temp), Sleep Time (the time in the dock to the sleep, 30-2400 s), Temp Unit, Temp Step (1-25), Back Light
+  Screen, No-PD Heat, Beep Start, Beep Ready, Beep Low, PD, Mobile app and Reset items: Work Temp, Boost Temp, Preheat Temp, Idle Time (the time in the dock to Idle Temp, 30-2400 s), Idle Temp (held in the dock after Idle Time when lower than Preheat Temp), Sleep Time (the time in the dock, or out of it without heat, to the sleep, 30-2400 s), Temp Unit, Temp Step (1-25), Back Light
   (1-10), Screen (Classic, Budget, Power flow, Dial, Graph, Sources, Trend, Charge), No-PD Heat (Off, On; Off by default), Beep Start, Beep Ready, Beep Low (Off, On; On by default: the buzzer beeps once at start, once when a heat-up reaches the setpoint, three times when the supercapacitor falls below 2.98 V while the iron heats from it), PD (the state of the USB-C power source: its PD state, the CC and its Type-C current, the contract and the dock's budget, the source's PDOs, the 5 V-only block, the longest service of the PD interrupt; redrawn every 250 ms while open), Versions (the Miniware loader's version and the station's,
   `S: 1.80 vX.Y.Z`, and the iron's, `P: vX.Y.Z`, while linked; `+` after a build that is not exactly a tag), Mobile app (a QR code of
   the phone app's address, https://openware-project.github.io/openware-ts1c/, over the whole screen; the menu's 10 s
