@@ -415,7 +415,11 @@
   экран погашен (`oled_display(false)`), в слово дока уходит сон (`ui_station_asleep()`), строка `ui: Ns in the dock, asleep` или
   `ui: Ns out of the dock without heat, asleep`. Во сне щелчок или нажатие только будит (`input_wakes()`), постановка в док будит,
   снятие будит и, как всегда, включает нагрев; будит и паяльник, который греет вне дока (вернулся на связь нагретым); строка `ui: awake`, после Idle Temp
-  паяльнику снова уходит Preheat. Время до выключения паяльника вне дока станция пишет постоянным: 2400 с (`IRON_OFF_S` в `ble_station.c`)
+  паяльнику снова уходит Preheat. Время до выключения паяльника вне дока станция пишет постоянным: 2400 с (`IRON_OFF_S` в `ble_station.c`).
+  Нагрев после обрыва связи (решение — `docs/SPEC.md` «Нагрев после обрыва связи»): связь пропала, пока паяльник грел вне
+  дока (`link_seen`, `heat_seen` прошлого прохода), — `resume_heat` до `resume_until` (`RESUME_TICKS`, 10 с), строка
+  `ui: link lost while heating`; связь вернулась в этот срок, паяльник вне дока и не греет — Work Temp (`heat_write()`, с
+  проверкой PD `heat_may_start()`), строка `ui: link back, the heat on again`; ввод на станции и постановка в док возврат снимают
 - `fw/app/settings_station.c` (только станция) — настройки меню: запись из 28 байт (26 байт полей — 17 байт настроек, адрес своего паяльника `iron_addr`, 6 байт, и `beep_start`, `beep_ready`, `beep_low` — и CRC-16/AUG-CCITT над ними: 0x1021, начальное 0x1D0F) в странице DataFlash
   0x3E800 (библиотека BLE работает с SNVAddr 0, страница свободна); не годится запись (стёртая, CRC, диапазоны) — значения по
   умолчанию (Work 300, Boost 400, Preheat 250, Idle Time 600, Idle Temp 150, Sleep Time 1800, °C, Step 1, Back Light 5, Screen Power flow, No-PD Heat Off, паяльника нет, Beep Start, Beep Ready, Beep Low On;

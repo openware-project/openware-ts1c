@@ -53,6 +53,11 @@
  * click only wakes it; the docking wakes it, the lift wakes it and, as always, turns the heat on; an iron heating out of
  * the dock wakes it too (one that comes back into the link heating: with the link up its button leaves the heat to the
  * station).
+ *
+ * The iron turns its heat off when the link is lost. When the link is lost while the iron heats out of the dock and is
+ * back within 10 s, the iron still out of the dock and not heating, the station writes it Work Temp again, with the
+ * same PD check as A and the lift; an input or the docking in between cancels it, and so do the 10 s, so that an iron
+ * carried off and turned on later does not start heating by itself.
  */
 
 #if defined(BOARD_STATION)
@@ -98,6 +103,7 @@
 #define RESET_SHADOW        2
 #define LOGO_MS             2000u       /* the start screen shows the logo this long after the main loop starts */
 #define SAMPLE_TICKS        1600u       /* 1 s: the history takes one reading a second, however often the telemetry comes */
+#define RESUME_TICKS        16000u      /* 10 s: an iron whose link was lost while it heated out of the dock and is back within this gets the heat again */
 #define ENC_TMR_CLK         (F_SYS_HZ / 1000u)  /* TMR2 period: the encoder is sampled at 1 kHz */
 #ifndef LOADER_VERSION_ADDR             /* the browser emulator points it and the NVIC registers at buffers (tools/emulator/overrides.h) */
 #define LOADER_VERSION_ADDR 0x1004u     /* the Miniware loader's version string, "1.80" */
@@ -141,6 +147,10 @@ static uint32_t count_since_ms;         /* SysTick ms the count of Idle Time and
 static bool dock_idle;                  /* docked and Idle Time is up, asleep too: the iron holds Idle Temp if it is the lower */
 static bool asleep;                     /* Sleep Time is up: the heat and the display are off, until an input, the docking, the lift or the heat */
 static bool input_seen;                 /* an input at the station since the last poll */
+static bool link_seen;                  /* link->linked at the last poll */
+static bool heat_seen;                  /* heat_on() at the last poll */
+static bool resume_heat;                /* the link was lost while the iron heated out of the dock: its return before resume_until turns the heat on again */
+static uint32_t resume_until;
 
 /* The first TEMP_CHAIN temperatures, in this order, are each at most the one before; Boost and Idle stand apart from them. */
 enum temp { TEMP_WORK, TEMP_PREHEAT, TEMP_BOOST, TEMP_IDLE, TEMP_COUNT };
@@ -1325,6 +1335,29 @@ void ui_station_poll(uint32_t now_ms)
     encoder_poll(now);
     keys_poll(now);
     bool moved = dock_station_iron_in() != iron_docked;
+
+    /*
+     * The iron turns its heat off when the link is lost (a watchdog reset of the iron, a supervision timeout): when it
+     * was heating out of the dock and the link is back within RESUME_TICKS, the iron still out of the dock, the station
+     * writes it Work Temp again. An input or the docking meanwhile cancels it.
+     */
+    if (link_seen && !link->linked && heat_seen && !dock_station_iron_in()) {
+        resume_heat = true;
+        resume_until = now + RESUME_TICKS;
+        log_printf("ui: link lost while heating\n");
+    }
+    if (resume_heat && (input_seen || moved || reached(now, resume_until))) {
+        resume_heat = false;
+    }
+    if (resume_heat && link->linked) {
+        resume_heat = false;
+        if (!heat_on(link) && heat_may_start(now)) {
+            log_printf("ui: link back, the heat on again\n");
+            heat_write(station_settings.work_c);
+        }
+    }
+    link_seen = link->linked;
+    heat_seen = heat_on(link);
 
     /* an input, the docking, the lift, or the heat out of the dock: the count starts again, the sleep ends */
     if (input_seen || moved || (!dock_station_iron_in() && heat_on(link))) {

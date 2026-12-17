@@ -411,6 +411,10 @@ Service and stream their log, and the station polls the iron with those commands
   encoder turns the home screen makes none (those before the turn are undone).
   Neither turns the heat on while neither the station's USB-C source nor the iron's (its telemetry, while linked) can
   give more than 5 V by PD and the No-PD Heat item is Off: the home screen shows `NO PD` for 2 s where it shows `OFF`.
+  The iron turns its heat off when the link is lost (a watchdog reset of the iron, a supervision timeout): when the
+  link was lost while the iron heated out of the dock (`ui: link lost while heating`) and is back within 10 s with the
+  iron still out of the dock and not heating, the station writes the target again with the same PD check
+  (`ui: link back, the heat on again`); an input at the station or the docking in between cancels it.
   The station counts from the docking, the lift and every input at it, and out of the dock also from the moment the iron
   stops heating (the link lost or the heat off): out of the dock the count does not run while the iron heats. In the
   dock, after Idle Time it sends the iron Idle Temp in place of Preheat Temp when it is lower
