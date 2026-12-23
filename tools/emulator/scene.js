@@ -358,12 +358,12 @@ function dressIron() {
     mark(ctx, 0, 0, 12 / 13, '#6d7074');
   }), { metalness: 1, roughness: .45 });
 
-  // The tip's steel: bright, browned by the heat towards the end, its working cone dark.
+  // The tip's steel: bright, browned by the heat behind the working end.
   const p = parts['pen-tip'].geometry.attributes.position, colours = [];
   const c = new Color();
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i);
-    c.set(x > 183.5 ? '#4a4b4e' : x > 176 ? '#c3c4c6' : x > 165 ? '#a39a8e' : '#cfd1d4');
+    c.set(x > 165.75 && x < 176.75 ? '#aa9f8d' : '#cfd1d4');
     colours.push(c.r, c.g, c.b);
   }
   parts['pen-tip'].geometry.setAttribute('color', new THREE.Float32BufferAttribute(colours, 3));
