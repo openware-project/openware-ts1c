@@ -154,7 +154,7 @@ const MATERIALS = {
   }),
   'pen-shell': plastic('#17181a', .5),
   'pen-boost_key': plastic(KEY, .5),
-  'pen-tip': metal('#ffffff', .24, { vertexColors: true }),
+  'pen-tip': metal('#cfd1d4', .24),
   'pen-cap': metal('#b9bbbe', .36, {
     anisotropy: .6, map: grain(512, 36, [[6, 512, .5], [16, 256, .5]], '#b4b4b4', '#fff'),
   }),
@@ -357,16 +357,6 @@ function dressIron() {
   print(parts['pen-cap'], new Vector3(-1, 0, 0), (p) => [-p.y, p.z], drawn(-8, 4, 16, 8, 44, (ctx) => {
     mark(ctx, 0, 0, 12 / 13, '#6d7074');
   }), { metalness: 1, roughness: .45 });
-
-  // The tip's steel: bright, browned by the heat behind the working end.
-  const p = parts['pen-tip'].geometry.attributes.position, colours = [];
-  const c = new Color();
-  for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i);
-    c.set(x > 165.75 && x < 176.75 ? '#aa9f8d' : '#cfd1d4');
-    colours.push(c.r, c.g, c.b);
-  }
-  parts['pen-tip'].geometry.setAttribute('color', new THREE.Float32BufferAttribute(colours, 3));
 
   // The holes round the tip's sleeve, a cone about an axis 0.9 deg off the body's.
   const holes = new THREE.InstancedMesh(new THREE.CircleGeometry(.65, 24), new THREE.MeshBasicMaterial(
