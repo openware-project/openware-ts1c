@@ -536,7 +536,7 @@ function castShade() {
 const CENTRE = new Vector3(38, 0, 47);                // what the camera turns about
 const VIEW = new Vector3(Math.cos(.62), 0, Math.sin(.62));        // the first view: straight, so its rows stay rows
 
-const camera = new THREE.PerspectiveCamera(13, 1, 60, 4000);
+const camera = new THREE.PerspectiveCamera(13, 1, 60, 10000);
 camera.up.set(0, 0, 1);
 const controls = new OrbitControls(camera, canvas);
 controls.target.copy(CENTRE);
@@ -550,7 +550,11 @@ let rest = null;                                      // and laid on the table: 
 const CLOSEST = [40, 0];                              // the pose there that takes the least room
 let way = null;                                       // the middle's path from the one to the other
 let straight = 0;                                     // the part of it along the iron's own axis
-let near = 0;                                         // the distance the first view is seen from
+let near = 0;                                         // the distance the zoom counts from, as seen now: see stand()
+let first = 0;                                        // and in the first view, with room for the iron next to the station
+const ZOOM = [.3, 1.8];                               // the nearest and the farthest, in parts of `near`
+const outline = { dock: [], pen: [], docked: [], laid: [] };      // points for reach(): of the station, and of the iron about its
+                                                      // middle, in the dock and on the table
 
 /* The iron out of the dock: on the table on the station's right, its tip towards the user at x = `tip`, `askew` degrees off
  * the station's own direction, turned so that the key and the LED look at the first view. The tip lies next to the station,
@@ -567,35 +571,43 @@ function lying(tip, askew) {
   };
 }
 
-/* The distance from which the station with the iron in it just fits the frame, with room for the iron next to it. The
- * sponge's tray may run out of it at the bottom: nothing is done there, and the display gets larger for it. */
-function reach() {
-  const right = new Vector3().crossVectors(camera.up, VIEW).normalize(), up = new Vector3().crossVectors(VIEW, right);
-  const high = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * .95, wide = high * camera.aspect;
-  const v = new Vector3();
-  let far = 0;
-  const take = () => {
-    v.sub(CENTRE);
-    far = Math.max(far, v.dot(VIEW) + Math.max(Math.abs(v.dot(up)) / high, Math.abs(v.dot(right)) / wide));
-  };
+/* The station and the iron as clouds of points, one to every 4 mm. The sponge's tray is left out and may run out of
+ * the first view at the bottom: nothing is done there, and the display gets larger for it. */
+function trace() {
   Object.entries(parts).forEach(([name, mesh]) => {
     if (/tray|sponge/.test(name)) return;
-    const p = mesh.geometry.attributes.position, pen = mesh.parent === iron;
+    const p = mesh.geometry.attributes.position, pen = mesh.parent === iron, cloud = new Map();
     for (let i = 0; i < p.count; i++) {
-      v.fromBufferAttribute(p, i);
-      if (pen) v.x -= IRON_MIDDLE, v.applyQuaternion(dock.turn).add(dock.at);
-      take();
+      const v = new Vector3().fromBufferAttribute(p, i);
+      if (pen) v.x -= IRON_MIDDLE;
+      cloud.set(v.toArray().map((mm) => Math.round(mm / 4)).join(), v);
     }
+    outline[pen ? 'pen' : 'dock'].push(...cloud.values());
   });
-  lying(...CLOSEST).edges.forEach((p) => { v.copy(p); take(); });
+}
+
+const posed = ({ at, turn }) => outline.pen.map((p) => p.clone().applyQuaternion(turn).add(at));
+
+/* How much of the half of the frame's width the model may take: the right edge of the wide page's frame fades (shell.html). */
+const sideways = () => camera.aspect > 1 ? .87 : .95;
+
+/* The distance at which the station and the iron, `pen`, both by their points, just fit the frame, seen from the direction `from`. */
+function reach(from, pen) {
+  const right = new Vector3().crossVectors(camera.up, from).normalize(), up = new Vector3().crossVectors(from, right);
+  const half = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)), high = half * .95, wide = half * camera.aspect * sideways();
+  const v = new Vector3();
+  let far = 0;
+  for (const p of [...outline.dock, ...pen]) {
+    v.copy(p).sub(CENTRE);
+    far = Math.max(far, v.dot(from) + Math.max(Math.abs(v.dot(up)) / high, Math.abs(v.dot(right)) / wide));
+  }
   return far;
 }
 
-/* Lays the iron as far askew as the frame of the first view, `front`, leaves room for: short of the fade at the right edge
- * of the wide page's frame (shell.html). */
+/* Lays the iron as far askew as the frame of the first view, `front`, leaves room for. */
 function layIron(front) {
-  const edge = front.aspect > 1 ? .87 : .95;
-  const fits = (p) => { p.project(front); return Math.abs(p.x) < edge && Math.abs(p.y) < .95; };
+  const v = new Vector3();
+  const fits = (p) => { v.copy(p).project(front); return Math.abs(v.x) < sideways() && Math.abs(v.y) < .95; };
   rest = lying(...CLOSEST);
   for (let askew = 40; askew > 0; askew -= 2) {
     for (let tip = 104; tip > CLOSEST[0]; tip -= 8) {
@@ -603,6 +615,17 @@ function layIron(front) {
       if (pose.edges.every(fits)) { rest = pose; return; }
     }
   }
+}
+
+/* Puts the camera in the direction `from`, `zoom` times as far as the station and the iron need to fit the frame from there,
+ * but never counting from nearer than the first view. On the iron's way the distance goes over from the one for the dock to
+ * the one for the table, and the iron itself may leave the frame. What was zoomed in stays so. The zoom keeps a hair off its
+ * limits: a distance rounded to just past one would have OrbitControls correct it and ask for a new frame for ever. */
+function stand(from, zoom) {
+  near = Math.max(first, THREE.MathUtils.lerp(reach(from, outline.docked), reach(from, outline.laid), smooth(now.flight)));
+  controls.minDistance = near * ZOOM[0];
+  controls.maxDistance = near * ZOOM[1];
+  camera.position.copy(CENTRE).addScaledVector(from, near * THREE.MathUtils.clamp(zoom, ZOOM[0] + 1e-9, ZOOM[1] - 1e-9));
 }
 
 /* The way out of the dock: along the iron's axis till the tip is clear of the station, then over it down to the table. */
@@ -616,7 +639,8 @@ function planWay() {
   straight = 85 / way.getLength();
 }
 
-const smooth = (t) => t * t * t * (t * (6 * t - 15) + 10);
+/* From 0 to 1 with a soft start and end; just before the end the rounding would go past 1, where the way has no point. */
+const smooth = (t) => Math.min(1, t * t * t * (t * (6 * t - 15) + 10));
 
 function placeIron(t) {
   const s = smooth(t);
@@ -658,10 +682,10 @@ function place() {
   placeIron(now.flight);
 }
 
-let queued = true, last = 0;                          // nothing is drawn before the shapes are there: see unpack().then
+let queued = false, last = 0;                         // whether a frame is asked for, and when the last one was drawn
 
 function redraw() {
-  if (queued) return;
+  if (queued || !near) return;                        // nothing is drawn before the first resize() has put all in the frame
   queued = true;
   requestAnimationFrame(draw);
 }
@@ -677,6 +701,7 @@ function draw(time) {
     redraw();
   }
   controls.update();
+  stand(camera.position.clone().sub(CENTRE).normalize(), controls.getDistance() / near);
   renderer.render(scene, camera);
 }
 
@@ -689,17 +714,16 @@ function resize() {
   renderer.setSize(width, height, false);
   camera.aspect = width / height;
   camera.updateProjectionMatrix();
-  near = reach();
   const front = camera.clone();
-  front.position.copy(CENTRE).addScaledVector(VIEW, near);
+  first = reach(VIEW, [...outline.docked, ...lying(...CLOSEST).edges]);
+  front.position.copy(CENTRE).addScaledVector(VIEW, first);
   front.lookAt(CENTRE);
   front.updateMatrixWorld();
   layIron(front);
+  outline.laid = posed(rest);
   planWay();
   place();
-  controls.minDistance = near * .3;
-  controls.maxDistance = near * 1.8;
-  camera.position.copy(CENTRE).addScaledVector(from, near * zoom);
+  stand(from, zoom);
   renderer.shadowMap.needsUpdate = true;
   castShade();
   controls.update();
@@ -875,7 +899,8 @@ unpack().then((docked) => {
   lamps();
   table();
   scene.add(shade);
+  trace();
+  outline.docked = posed(dock);
   controls.addEventListener('change', redraw);
   new ResizeObserver(resize).observe(canvas);
-  queued = false;
 });
