@@ -47,10 +47,11 @@ another one.
 ## Try the interface without a station
 
 [The emulator](https://openware-project.github.io/openware-ts1c/emulator/) is the station's firmware itself, built for
-WebAssembly and put inside a drawing of the station: the screen is drawn by the same C that drives the panel, the
-encoder and the buttons A and B are read the way the station reads them, and the iron, its supercapacitor and the link
-to it are a model, so nothing gets hot. It is one file, `web/emulator/index.html`, which opens from a disk as well:
-`make emulator` builds it with emscripten.
+WebAssembly and put into a 3D model of the station and the iron, made from scans of the real ones: turn it round with
+the mouse or a finger, press and turn its own controls, take the iron out of the dock. The screen is drawn by the same C
+that drives the panel, the encoder and the buttons A and B are read the way the station reads them, and the iron's heat,
+its supercapacitor and the link to it are simulated, so nothing gets hot. It is one file, `web/emulator/index.html`,
+which opens from a disk as well: `make emulator` builds it with emscripten and npm.
 
 ## Station screens
 
@@ -283,5 +284,6 @@ services and debugging are in [docs/development.md](docs/development.md).
 
 This repository's code is under the [MIT licence](LICENSE). It includes pixel, line and rectangle routines ported from
 [GyverOLED](https://github.com/GyverLibs/GyverOLED) (MIT, notice in `fw/app/oled.c`) and the fonts Terminus (SIL OFL
-1.1) and X11 misc-fixed 5×7 (public domain), with their licences in `vendor/fonts/`. The WCH SDK and Miniware's
+1.1) and X11 misc-fixed 5×7 (public domain), with their licences in `vendor/fonts/`; the emulator's page includes
+[three.js](https://github.com/mrdoob/three.js) (MIT). The WCH SDK and Miniware's
 firmware are not included; the release binaries link the WCH Bluetooth library.
