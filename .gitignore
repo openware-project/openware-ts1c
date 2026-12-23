@@ -4,6 +4,7 @@ re/*/ghidra/
 re/*/ref/
 .venv/
 build/
+node_modules/
 __pycache__/
 dist/
 local.mk

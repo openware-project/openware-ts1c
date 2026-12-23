@@ -1,18 +1,14 @@
 <!doctype html>
 <!--
   The page of the emulator (web/emulator/index.html): emcc puts the station's firmware, built for WebAssembly, into
-  {{{ SCRIPT }}} at the end, and this page is the station around it -- a drawing of its front, the glass, the buttons
-  A and B, the encoder and the iron in its holder, nothing of the interface itself. The front is drawn here in SVG and
-  CSS after a photograph of the station (the black glass with the panel and the Miniware mark, the brushed plate with
-  A, B and the knob, the holder on top); no picture is fetched and nothing is loaded from anywhere, so the whole page
-  is one file that opens from a disk as well as from a web server.
+  {{{ SCRIPT }}} at the end, and before it the model of the station and the iron (tools/emulator/scene.js, bundled with
+  three.js), which this page knows as Scene. Nothing of the interface itself is here, and nothing is loaded from
+  anywhere, so the whole page is one file that opens from a disk as well as from a web server.
 
-  The glass is a canvas of 128 x 64 pixels shown four times over, pixel for pixel, out of the memory of the panel that
-  the firmware writes over SPI (tools/emulator/proto.c), dark while the firmware has the display off and dimmer at a
-  low contrast (Back Light). The page only says which button is down and how far the knob has turned: the firmware
-  itself debounces the buttons, times their presses and holds and decodes the encoder's phases. The iron stands in the
-  holder on top; a click takes it out of the dock, laid above the station, or puts it back, and its button and its tail
-  LED are the model's.
+  The model shows the display out of the memory of the panel that the firmware writes over SPI (tools/emulator/proto.c),
+  dark while the firmware has the display off and dimmer at a low contrast (Back Light). The page only says which button
+  is down and how far the knob has turned: the firmware itself debounces the buttons, times their presses and holds and
+  decodes the encoder's phases.
 -->
 <html lang="en">
 <head>
@@ -22,84 +18,37 @@
 <style>
   :root { color-scheme: dark; }
   html, body { background: #0c0d0f; }
-  body { margin: 0; padding: 28px 16px 48px;
-         color: #9aa0a6; font: 15px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
+  body { margin: 0; color: #9aa0a6;
+         font: 15px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
          -webkit-text-size-adjust: 100%; }
-  main { max-width: 760px; margin: 0 auto; }
+
+  /* The model's edge next to the text melts into the page, whatever the view has brought there. */
+  #scene { display: block; width: 100%; height: 78vh; height: 78svh; outline: 0;
+           -webkit-mask-image: linear-gradient(to top, transparent, #000 44px);
+           mask-image: linear-gradient(to top, transparent, #000 44px);
+           -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+           -webkit-tap-highlight-color: transparent; }
+  .text { padding: 20px 20px 48px; }
+
+  /* The model on the left, as high as the window, the text in a column of its own on the right. */
+  @media (min-width: 1000px) {
+    main { display: grid; grid-template-columns: minmax(0, 1fr) 400px; height: 100vh; }
+    #scene { height: 100vh; -webkit-mask-image: linear-gradient(to left, transparent, #000 90px);
+             mask-image: linear-gradient(to left, transparent, #000 90px); }
+    .text { box-sizing: border-box; height: 100vh; overflow-y: auto; padding: 40px 36px 48px 12px; }
+  }
 
   h1 { margin: 0 0 22px; font-size: 17px; font-weight: 600; letter-spacing: .02em; color: #d6dade; }
   h1 span { color: #6f757b; font-weight: 400; }
 
-  /* The drawing is laid out in pixels, because the glass must stay a whole four times the panel; a window too
-     narrow for it gets the whole station scaled down instead of a broken layout. */
-  .stage { position: relative; width: 100%; height: 910px; overflow: hidden; }
-  .device { position: absolute; left: 50%; top: 0; width: 720px; height: 910px;
-            margin-left: -360px; transform-origin: 50% 0; }
-  .shell { position: absolute; left: 0; top: 0; display: block; pointer-events: none; }
-
-  .glass { position: absolute; left: 104px; top: 376px; width: 512px; height: 256px;
-           background: #000; image-rendering: pixelated; image-rendering: crisp-edges; }
-  /* The dark stripe on the glass between the yellow rows 0..15 and the blue ones, about 0.8 of a row. */
-  .seam { position: absolute; left: 104px; top: 438.4px; width: 512px; height: 3.2px; background: #000;
-          pointer-events: none; }
-
-  .key { position: absolute; left: 100px; width: 120px; height: 32px; padding: 0; border: 0;
-         border-radius: 16px; cursor: pointer; touch-action: none;
-         background: linear-gradient(#34373b, #1b1d20 55%, #111214);
-         box-shadow: 0 2px 0 #08090a, 0 3px 6px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.14);
-         -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
-         -webkit-tap-highlight-color: transparent; }
-  .key-a { top: 714px; }
-  .key-b { top: 792px; }
-  .key:focus-visible, .turn:focus-visible { outline: 2px solid #5b7fa8; outline-offset: 3px; }
-  .key.down { transform: translateY(2px);
-              background: linear-gradient(#25272a, #151618 55%, #0e0f10);
-              box-shadow: 0 0 0 #08090a, 0 1px 2px rgba(0,0,0,.5), inset 0 1px 3px rgba(0,0,0,.6); }
-
-  /* The knob: its cap with the knurled rim and the mark that shows how far it has turned. */
-  .knob { position: absolute; left: 474px; top: 746px; width: 92px; height: 92px; border-radius: 50%;
-          cursor: grab; touch-action: none; -webkit-user-select: none; user-select: none;
-          -webkit-tap-highlight-color: transparent;
-          background: radial-gradient(circle at 50% 50%, #2a2c30 0 58%, transparent 59%),
-                      repeating-conic-gradient(#3a3d42 0 5deg, #141517 5deg 10deg);
-          box-shadow: 0 4px 10px rgba(0,0,0,.6), inset 0 0 0 2px #0b0c0d; }
-  .knob:active { cursor: grabbing; }
-  .knob::after { content: ""; position: absolute; left: 16px; top: 16px; width: 60px; height: 60px; border-radius: 50%;
-                 background: radial-gradient(circle at 38% 30%, #4a4e54, #1c1e21 60%, #121315);
-                 box-shadow: inset 0 1px 0 rgba(255,255,255,.12); }
-  .mark { position: absolute; left: 44px; top: 20px; width: 4px; height: 16px; border-radius: 2px; background: #c9ccd0;
-          z-index: 1; transform-origin: 2px 26px; }
-
-  /* The - and + at the ends of the arc round the knob: a click turns it one step. */
-  .turn { position: absolute; width: 48px; height: 48px; padding: 0; border: 0; background: none; cursor: pointer;
-          color: #4a4f55; font: 600 26px/48px ui-sans-serif, system-ui, Helvetica, Arial, sans-serif;
-          touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
-  .turn-down { left: 418px; top: 810px; }
-  .turn-up { left: 572px; top: 706px; }
-  .turn:active { color: #1d2023; }
-
-  /* The iron above the station: in the dock it stands in the holder, cut where the holder hides it; lifted it lies
-     above the station. Only the iron takes the pointer, and a finger held on it scrolls nothing. Its centre is the
-     origin of its drawing, placed by the transform alone so that the move and the turn run as one. */
-  .slot { position: absolute; left: 0; top: 0; pointer-events: none; touch-action: none;
-          -webkit-touch-callout: none; -webkit-user-select: none; user-select: none;
-          -webkit-tap-highlight-color: transparent; }
-  #iron { transform: translate(360px, 282px) rotate(0deg); transition: transform .5s cubic-bezier(.3,.7,.3,1); }
-  #iron.lifted { transform: translate(360px, 170px) rotate(100deg); }
-  #iron-body { pointer-events: visiblePainted; cursor: pointer; }
-  #iron-key { pointer-events: all; cursor: pointer; }
-  #iron-key.down .pill { fill: #060708; }
-  #led-glow { transition: opacity .03s; }
-
-  .note { margin: 26px auto 0; max-width: 720px; }
   .note p { margin: 0 0 12px; }
   .note b { color: #c6cbd0; font-weight: 600; }
-  .note a { color: #7fb0e0; }
+  .note a { color: #7fb0e0; overflow-wrap: anywhere; }
   kbd { font: 600 13px/1 ui-monospace, Menlo, Consolas, monospace; color: #d6dade;
         background: #1d2024; border: 1px solid #34383d; border-bottom-width: 2px; border-radius: 4px;
         padding: 2px 5px; }
 
-  .logbox { margin: 22px auto 0; max-width: 720px; }
+  .logbox { margin: 22px 0 0; }
   .logbox code { font: 13px/1 ui-monospace, Menlo, Consolas, monospace; color: #9aa0a6; }
   .logbox summary { cursor: pointer; color: #6f757b; font-size: 14px; }
   .logbox pre { height: 220px; margin: 10px 0 0; padding: 10px; overflow-y: auto; white-space: pre-wrap;
@@ -109,168 +58,17 @@
 </head>
 <body>
 <main>
+  <canvas id="scene" aria-label="The station with the iron in its dock"></canvas>
+
+  <div class="text">
   <h1>openware-ts1c <span>&mdash; the station's firmware in a browser</span></h1>
-
-  <div class="stage" id="stage">
-    <div class="device" id="device">
-      <svg class="shell" width="720" height="910" viewBox="0 0 720 910" aria-hidden="true">
-        <defs>
-          <linearGradient id="g-glass" x1="0" y1="296" x2="0" y2="690" gradientUnits="userSpaceOnUse">
-            <stop offset="0" stop-color="#2a2d32"/><stop offset=".1" stop-color="#16181b"/>
-            <stop offset="1" stop-color="#0b0c0e"/>
-          </linearGradient>
-          <linearGradient id="g-sheen" x1="40" y1="296" x2="420" y2="690" gradientUnits="userSpaceOnUse">
-            <stop offset="0" stop-color="#fff" stop-opacity=".07"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/>
-          </linearGradient>
-          <linearGradient id="g-hole" x1="0" y1="296" x2="0" y2="352" gradientUnits="userSpaceOnUse">
-            <stop offset="0" stop-color="#121315"/><stop offset="1" stop-color="#010101"/>
-          </linearGradient>
-          <linearGradient id="g-plate" x1="0" y1="686" x2="0" y2="880" gradientUnits="userSpaceOnUse">
-            <stop offset="0" stop-color="#f6f7f8"/><stop offset=".55" stop-color="#e4e6e8"/>
-            <stop offset="1" stop-color="#cfd2d5"/>
-          </linearGradient>
-          <radialGradient id="g-ground" cx=".5" cy=".5" r=".5">
-            <stop offset="0" stop-color="#000" stop-opacity=".6"/><stop offset="1" stop-color="#000" stop-opacity="0"/>
-          </radialGradient>
-        </defs>
-
-        <ellipse cx="360" cy="898" rx="330" ry="14" fill="url(#g-ground)"/>
-
-        <!-- The body's front: the black glass, rising on top into the holder with its U-shaped cradle -->
-        <path d="M40 370 A40 40 0 0 1 80 330 H240 C270 330 276 296 306 296 H331 V323 A29 29 0 0 0 389 323 V296 H414
-                 C444 296 450 330 480 330 H640 A40 40 0 0 1 680 370 V848 A44 44 0 0 1 636 892 H84 A44 44 0 0 1 40 848 Z"
-              fill="url(#g-glass)"/>
-        <path d="M40 370 A40 40 0 0 1 80 330 H240 C270 330 276 296 306 296 H331 V323 A29 29 0 0 0 389 323 V296 H414
-                 C444 296 450 330 480 330 H640 A40 40 0 0 1 680 370 V680 H40 Z" fill="url(#g-sheen)"/>
-        <path d="M80 331 H240 C270 331 276 297 306 297 H331 M389 297 H414 C444 297 450 331 480 331 H640" fill="none"
-              stroke="#5a5f66" stroke-opacity=".5" stroke-width="2"/>
-
-        <!-- The cradle: the hole the iron goes down into -->
-        <path d="M331 296 V323 A29 29 0 0 0 389 323 V296 Z" fill="url(#g-hole)"/>
-
-        <!-- The window of the panel: the canvas of the glass sits in the middle of it -->
-        <rect x="92" y="364" width="536" height="280" rx="6" fill="#040405"/>
-        <rect x="92.5" y="364.5" width="535" height="279" rx="6" fill="none" stroke="#2c3035"/>
-
-        <!-- The Miniware mark under it -->
-        <polyline points="312,672 318,660 324,672 330,660 336,672 342,660 348,672" fill="none" stroke="#e8eaec"
-                  stroke-width="2.4" stroke-linejoin="round"/>
-        <text x="356" y="672" fill="#e8eaec" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif"
-              font-size="14" font-weight="600" letter-spacing="3.5">MINIWARE</text>
-
-        <!-- The white panel with A over B on the left and the knob on the right -->
-        <path d="M52 686 H668 V844 A36 36 0 0 1 632 880 H88 A36 36 0 0 1 52 844 Z" fill="url(#g-plate)"/>
-        <path d="M52 686.5 H668" stroke="#fff"/>
-
-        <!-- The seats of A and B and their letters -->
-        <rect x="96" y="710" width="128" height="40" rx="20" fill="#a9adb2"/>
-        <rect x="96" y="788" width="128" height="40" rx="20" fill="#a9adb2"/>
-        <text x="160" y="774" text-anchor="middle" fill="#6a6f75"
-              font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="17">A</text>
-        <text x="160" y="852" text-anchor="middle" fill="#6a6f75"
-              font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="17">B</text>
-
-        <!-- The knob's seat and the arc from - to +, its dashes heavier towards + -->
-        <circle cx="520" cy="792" r="52" fill="#a3a7ac"/>
-        <circle cx="520" cy="792" r="49" fill="#1a1b1e"/>
-        <g id="arc" stroke="#5a5f65" stroke-linecap="butt" fill="none"></g>
-
-        <text x="648" y="870" text-anchor="end" fill="#7a7f85"
-              font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="16" font-weight="600"
-              letter-spacing="1">TS1C</text>
-      </svg>
-
-      <!-- The iron, a long slim pen: the silver tail cap with the LED, the black handle with MINIWARE along it, the
-           grooved grip with the button, the gold dock contacts, the steel sleeve with its holes and the thin tip. Its
-           drawing has the centre at 0,0 and the tip down; the clip shows what is above the station's top and in the
-           cradle. -->
-      <svg class="slot" width="720" height="360" viewBox="0 0 720 360" aria-hidden="true">
-        <defs>
-          <clipPath id="c-above">
-            <path d="M0 0 H720 V330 H480 C450 330 444 296 414 296 H389 V323 A29 29 0 0 1 331 323 V296 H306
-                     C276 296 270 330 240 330 H0 Z"/>
-          </clipPath>
-          <linearGradient id="g-handle" x1="-23" y1="0" x2="23" y2="0" gradientUnits="userSpaceOnUse">
-            <stop offset="0" stop-color="#050506"/><stop offset=".24" stop-color="#2b2e32"/>
-            <stop offset=".38" stop-color="#3b3f44"/><stop offset=".62" stop-color="#151719"/>
-            <stop offset="1" stop-color="#040405"/>
-          </linearGradient>
-          <linearGradient id="g-cap" x1="-23" y1="0" x2="23" y2="0" gradientUnits="userSpaceOnUse">
-            <stop offset="0" stop-color="#7a7f85"/><stop offset=".36" stop-color="#eef0f2"/>
-            <stop offset=".7" stop-color="#b3b7bc"/><stop offset="1" stop-color="#6c7176"/>
-          </linearGradient>
-          <linearGradient id="g-gold" x1="-20" y1="0" x2="20" y2="0" gradientUnits="userSpaceOnUse">
-            <stop offset="0" stop-color="#7a5c18"/><stop offset=".38" stop-color="#f1d27c"/>
-            <stop offset="1" stop-color="#6f5314"/>
-          </linearGradient>
-          <linearGradient id="g-sleeve" x1="-10" y1="0" x2="10" y2="0" gradientUnits="userSpaceOnUse">
-            <stop offset="0" stop-color="#6c7278"/><stop offset=".4" stop-color="#f0f2f4"/>
-            <stop offset="1" stop-color="#787e84"/>
-          </linearGradient>
-          <linearGradient id="g-tip" x1="-4" y1="0" x2="4" y2="0" gradientUnits="userSpaceOnUse">
-            <stop offset="0" stop-color="#585d63"/><stop offset=".45" stop-color="#d8dbde"/>
-            <stop offset="1" stop-color="#5e6369"/>
-          </linearGradient>
-          <radialGradient id="g-led" cx=".5" cy=".5" r=".5">
-            <stop offset="0" stop-color="#fff" stop-opacity=".95"/><stop offset=".35" stop-color="#dfe9ff" stop-opacity=".6"/>
-            <stop offset="1" stop-color="#9fbfff" stop-opacity="0"/>
-          </radialGradient>
-        </defs>
-        <g clip-path="url(#c-above)">
-          <g id="iron">
-            <g id="iron-body">
-              <path d="M-3.6 188 H3.6 L1.1 265 Q0 270 -1.1 265 Z" fill="url(#g-tip)"/>
-              <path d="M-1.6 252 H1.6 L1.1 265 Q0 270 -1.1 265 Z" fill="#3a3d41"/>
-              <rect x="-10" y="139" width="20" height="51" rx="2" fill="url(#g-sleeve)"/>
-              <g fill="#25282c">
-                <circle cx="-5.5" cy="153" r="1.7"/><circle cx="0" cy="153" r="1.7"/><circle cx="5.5" cy="153" r="1.7"/>
-                <circle cx="-5.5" cy="165" r="1.7"/><circle cx="0" cy="165" r="1.7"/><circle cx="5.5" cy="165" r="1.7"/>
-              </g>
-              <path d="M-19.5 125 H19.5 L11 141 H-11 Z" fill="#0d0e10"/>
-              <path d="M-23 -252 H23 V2 C23 14 19 16 19 24 C19 34 20.5 40 20.5 50 V116 H-20.5 V50 C-20.5 40 -19 34 -19 24
-                       C-19 16 -23 14 -23 2 Z" fill="url(#g-handle)"/>
-              <path d="M-23 2 C-23 14 -19 16 -19 24 M23 2 C23 14 19 16 19 24" fill="none" stroke="#000" stroke-opacity=".6"/>
-              <g stroke="#000" stroke-opacity=".7" stroke-width="2">
-                <path d="M-20.5 78 H20.5 M-20.5 86 H20.5 M-20.5 94 H20.5 M-20.5 102 H20.5 M-20.5 110 H20.5"/>
-              </g>
-              <rect x="-20" y="116" width="40" height="4" fill="url(#g-gold)"/>
-              <rect x="-20" y="120" width="40" height="2" fill="#0d0e10"/>
-              <rect x="-20" y="122" width="40" height="4" fill="url(#g-gold)"/>
-              <g transform="translate(0 -150) rotate(-90)" fill="#e2e5e8">
-                <polyline points="-52,3 -50,-3 -48,3 -46,-3 -44,3 -42,-3 -40,3" fill="none" stroke="#e2e5e8"
-                          stroke-width="1.2" stroke-linejoin="round"/>
-                <text x="0" y="3.3" text-anchor="middle" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif"
-                      font-size="9" font-weight="600" letter-spacing="2.2">MINIWARE</text>
-              </g>
-              <path d="M-23 -252 V-265 Q-23 -270 -18 -270 H18 Q23 -270 23 -265 V-252 Z" fill="url(#g-cap)"/>
-              <rect x="-23" y="-253" width="46" height="2" fill="#000" fill-opacity=".55"/>
-            </g>
-            <circle id="led-glow" cx="0" cy="-240" r="13" fill="url(#g-led)" opacity="0" pointer-events="none"/>
-            <circle id="led" cx="0" cy="-240" r="2.4" fill="#3a3d42" pointer-events="none"/>
-            <g id="iron-key">
-              <rect x="-22" y="24" width="44" height="48" fill="none"/>
-              <rect class="pill" x="-7" y="34" width="14" height="28" rx="7" fill="#17191c" stroke="#4d5257"
-                    stroke-width="1.2"/>
-            </g>
-          </g>
-        </g>
-      </svg>
-
-      <canvas class="glass" id="glass" width="128" height="64" aria-label="The station's screen"></canvas>
-      <div class="seam"></div>
-      <button class="key key-a" id="key-a" aria-label="Button A" title="Button A (key A)"></button>
-      <button class="key key-b" id="key-b" aria-label="Button B" title="Button B (key B)"></button>
-      <div class="knob" id="knob" title="The encoder: wheel, drag, or the arrow keys"><div class="mark" id="mark"></div></div>
-      <button class="turn turn-down" id="turn-down" aria-label="Turn the encoder down" title="Turn down (arrow left or down)">&minus;</button>
-      <button class="turn turn-up" id="turn-up" aria-label="Turn the encoder up" title="Turn up (arrow right or up)">+</button>
-    </div>
-  </div>
 
   <section class="note">
     <p>The firmware of <b>openware-ts1c</b> built for WebAssembly: the same C that draws the screen of a Miniware
        TS1C station and reads its encoder and its buttons, running here against a model of the iron.</p>
-    <p>Turn the knob with the mouse wheel, by dragging it round, with &minus; and + or the arrow keys; press A and B
-       with the mouse, a finger or the keys <kbd>A</kbd> and <kbd>B</kbd>. A turns the heat on and off, B opens the
+    <p>Drag to turn the model round, zoom with the wheel or a pinch. Turn the knob with the mouse wheel over it, by
+       dragging it round, with &minus; and + or the arrow keys; press A and B with the mouse, a finger or the keys
+       <kbd>A</kbd> and <kbd>B</kbd>. A turns the heat on and off, B opens the
        settings; held, they step the value down and up; three quick presses of B release the iron, and take it back.
        Click the iron to take it out of the dock and to put it back,
        and hold the button on its handle for the boost. Nothing gets hot &mdash; the iron, its supercapacitor and the
@@ -283,70 +81,33 @@
     <summary>The log the station keeps &mdash; what <code>make log</code> reads out of it over USB</summary>
     <pre id="log"></pre>
   </details>
+  </div>
 </main>
 
 <script>
 // How fast the station's clock runs against this computer's: 1 is real time.
 var SPEED = 1;
 
-var W = 128, H = 64, BAND_ROWS = 16;
-var LIT_BAND = [255, 220, 40], LIT_BODY = [70, 200, 255];   // the lit pixels as tools/screens.py paints them
-var DARK = [4, 4, 5];                                 // a dark pixel: the black of the glass round it
-var STEP_DEG = 18;                                    // the knob's turn for one click
-
 var Module = {
   onRuntimeInitialized: function () { start(); }
 };
 
-/* The dashes of the arc round the knob, from - at the lower left over the top to + at the upper right. */
-function drawArc() {
-  var g = document.getElementById('arc');
-  var cx = 520, cy = 792, r = 74, from = 250, to = 405, n = 10;
-
-  for (var i = 0; i < n; i++) {
-    var a0 = (from + (to - from) * i / n + 3) * Math.PI / 180;
-    var a1 = (from + (to - from) * (i + 1) / n - 3) * Math.PI / 180;
-    var p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-
-    p.setAttribute('d', 'M' + (cx + r * Math.sin(a0)).toFixed(1) + ' ' + (cy - r * Math.cos(a0)).toFixed(1)
-                   + ' A' + r + ' ' + r + ' 0 0 1 ' + (cx + r * Math.sin(a1)).toFixed(1) + ' '
-                   + (cy - r * Math.cos(a1)).toFixed(1));
-    p.setAttribute('stroke-width', (2 + 5 * i / (n - 1)).toFixed(1));
-    g.appendChild(p);
-  }
-}
-
 function start() {
-  var canvas = document.getElementById('glass');
-  var ctx = canvas.getContext('2d');
-  var image = ctx.createImageData(W, H);
+  var model = document.getElementById('scene');
   var logBox = document.getElementById('log');
-  var led = document.getElementById('led'), ledGlow = document.getElementById('led-glow');
   var shown = -1, shownOn = -1, shownContrast = -1, ledShown = -1;
   var last = performance.now(), owed = 0;
 
   Module._proto_init();
 
-  // The glass: the panel's memory, a byte for 8 rows of a column, lit pixels yellow in the band and blue below, all
-  // dark with the display off and dimmer at a low contrast.
+  // The display is painted anew only when something on it has changed.
   function blit() {
     var version = Module._proto_framebuffer_version();
     var on = Module._proto_display_on();
     var contrast = Module._proto_contrast();
     if (version === shown && on === shownOn && contrast === shownContrast) return;
     shown = version; shownOn = on; shownContrast = contrast;
-    var ram = new Uint8Array(Module.HEAPU8.buffer, Module._proto_framebuffer(), W * H / 8);
-    var k = .5 + .5 * contrast / 255;
-    var out = image.data;
-    for (var y = 0, o = 0; y < H; y++) {
-      var lit = y < BAND_ROWS ? LIT_BAND : LIT_BODY;
-      for (var x = 0; x < W; x++, o += 4) {
-        var c = on && (ram[(y >> 3) * W + x] >> (y & 7) & 1) ? lit : DARK;
-        var m = c === DARK ? 1 : k;
-        out[o] = c[0] * m; out[o + 1] = c[1] * m; out[o + 2] = c[2] * m; out[o + 3] = 255;
-      }
-    }
-    ctx.putImageData(image, 0, 0);
+    Scene.show(Module.HEAPU8.subarray(Module._proto_framebuffer()), on !== 0, contrast);
   }
 
   // The iron's tail LED, as the firmware of the iron would light it.
@@ -354,8 +115,7 @@ function start() {
     var on = Module._proto_led();
     if (on === ledShown) return;
     ledShown = on;
-    led.setAttribute('fill', on ? '#f4f7ff' : '#3a3d42');
-    ledGlow.setAttribute('opacity', on ? 1 : 0);
+    Scene.led(on !== 0);
   }
 
   function drainLog() {
@@ -411,103 +171,41 @@ function start() {
     requestAnimationFrame(frame);
   }
 
-  // A and B: the page says which is down, the firmware times the press and the hold.
-  var keys = [{ el: document.getElementById('key-a'), code: 'KeyA', down: false },
-              { el: document.getElementById('key-b'), code: 'KeyB', down: false }];
+  // A and B, pressed on the model or on the keyboard: the page says which is down, the firmware times the press and the
+  // hold.
+  var keys = [{ code: 'KeyA', down: false }, { code: 'KeyB', down: false }];
 
   keys.forEach(function (k, i) {
     k.set = function (down) {
       if (k.down === down) return;
       k.down = down;
-      k.el.classList.toggle('down', down);
+      Scene.key(i, down);
       Module._proto_button(i, down ? 1 : 0);
     };
-    k.el.addEventListener('pointerdown', function (e) {
-      e.preventDefault();
-      k.el.setPointerCapture(e.pointerId);
-      k.set(true);
-    });
-    ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(function (type) {
-      k.el.addEventListener(type, function () { k.set(false); });
-    });
-    k.el.addEventListener('contextmenu', function (e) { e.preventDefault(); });
   });
+  model.addEventListener('key', function (e) { keys[e.detail.which].set(e.detail.down); });
 
-  // The encoder: clicks to the firmware, which turns them into its phases; the mark on the knob turns with them.
-  var knob = document.getElementById('knob'), mark = document.getElementById('mark');
-  var turned = 0;
+  // The encoder: clicks to the firmware, which turns them into its phases; the knob turns with them.
   function turn(clicks) {
-    if (!clicks) return;
-    turned += clicks;
-    mark.style.transform = 'rotate(' + turned * STEP_DEG + 'deg)';
+    Scene.turn(clicks);
     Module._proto_encoder(clicks);
   }
-
-  var wheel = 0;                                      // the wheel's travel not yet a click, in pixels
-  knob.addEventListener('wheel', function (e) {
-    e.preventDefault();
-    var d = e.deltaY;
-    if (e.deltaMode !== 0 || Math.abs(d) >= 50) {    // a mouse wheel's notch, in lines or pages or in pixels: one click
-      wheel = 0;
-      if (d) turn(d < 0 ? 1 : -1);
-      return;
-    }
-    wheel += d;                                       // a touchpad: a click every 50 pixels
-    var n = wheel < 0 ? Math.ceil(wheel / 50) : Math.floor(wheel / 50);
-    wheel -= n * 50;
-    turn(-n);
-  }, { passive: false });
-
-  var drag = null;                                    // the angle of the pointer round the knob's centre, deg
-  function angle(e) {
-    var r = knob.getBoundingClientRect();
-    return Math.atan2(e.clientY - (r.top + r.height / 2), e.clientX - (r.left + r.width / 2)) * 180 / Math.PI;
-  }
-  knob.addEventListener('pointerdown', function (e) {
-    e.preventDefault();
-    knob.setPointerCapture(e.pointerId);
-    drag = { at: angle(e), owed: 0 };
-  });
-  knob.addEventListener('pointermove', function (e) {
-    if (!drag) return;
-    var a = angle(e);
-    var d = a - drag.at;
-    d = d > 180 ? d - 360 : d < -180 ? d + 360 : d;
-    drag.at = a;
-    drag.owed += d;                                   // clockwise on the screen is up
-    var n = drag.owed < 0 ? Math.ceil(drag.owed / STEP_DEG) : Math.floor(drag.owed / STEP_DEG);
-    drag.owed -= n * STEP_DEG;
-    turn(n);
-  });
-  ['pointerup', 'pointercancel'].forEach(function (type) {
-    knob.addEventListener(type, function () { drag = null; });
-  });
-  document.getElementById('turn-down').addEventListener('click', function () { turn(-1); });
-  document.getElementById('turn-up').addEventListener('click', function () { turn(1); });
+  model.addEventListener('turn', function (e) { turn(e.detail.clicks); });
 
   // The iron: a click lifts it out of the dock or docks it; its button is held as long as the finger is on it.
-  var iron = document.getElementById('iron'), ironKey = document.getElementById('iron-key');
   var lifted = false, ironDown = false;
-  document.getElementById('iron-body').addEventListener('click', function () {
+  model.addEventListener('iron', function () {
     lifted = !lifted;
-    iron.classList.toggle('lifted', lifted);
+    Scene.lift(lifted);
     Module._proto_dock(lifted ? 0 : 1);
   });
   function ironButton(down) {
     if (ironDown === down) return;
     ironDown = down;
-    ironKey.classList.toggle('down', down);
+    Scene.boost(down);
     Module._proto_iron_button(down ? 1 : 0);
   }
-  ironKey.addEventListener('pointerdown', function (e) {
-    e.preventDefault();
-    ironKey.setPointerCapture(e.pointerId);
-    ironButton(true);
-  });
-  ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(function (type) {
-    ironKey.addEventListener(type, function () { ironButton(false); });
-  });
-  ironKey.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  model.addEventListener('boost', function (e) { ironButton(e.detail.down); });
 
   window.addEventListener('keydown', function (e) {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -526,19 +224,6 @@ function start() {
 
   requestAnimationFrame(frame);
 }
-
-// A window too narrow for the drawing gets the whole station scaled down; at full size the glass stays pixel for pixel.
-function fit() {
-  var stage = document.getElementById('stage');
-  var device = document.getElementById('device');
-  var k = Math.min(1, stage.clientWidth / 720);
-
-  device.style.transform = k < 1 ? 'scale(' + k + ')' : '';
-  stage.style.height = Math.ceil(910 * k) + 'px';
-}
-window.addEventListener('resize', fit);
-fit();
-drawArc();                          // the station is drawn at once, without waiting for the firmware to come up
 </script>
 {{{ SCRIPT }}}
 </body>
